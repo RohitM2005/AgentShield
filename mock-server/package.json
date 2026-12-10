@@ -1,0 +1,21 @@
+{
+  "name": "agentshield-mock-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.12.0 <25" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "provision-demo": "node --env-file-if-exists=.env src/provision-demo.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "canonicalize": "2.1.0",
+    "fastify": "5.12.8",
+    "jose": "6.3.1",
+    "yaml": "2.9.1"
+  }
+}
