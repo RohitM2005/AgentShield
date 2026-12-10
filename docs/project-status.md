@@ -37,9 +37,24 @@ Commands: `node -v`, `npm.cmd -v`, `python --version`, `py -0p`, `py -3.10 --ver
 
 Owner: Developer 1 workspace. **Visual design direction: APPROVED by user.** `docs/design-system.md` updated to replace the provisional dark slate and teal placeholder tokens with the finalized Hybrid Monochrome Console specification (`Obsidian #080808` / `Carbon #171717` sidebar and technical blocks, `Ivory #F2F2EF` / `White #FFFFFF` canvas, `Space Grotesk` / `Inter` / `JetBrains Mono` via self-hosted `@fontsource/*`, CSS/SVG animations, no MVP dark-mode toggle). No frontend code or npm dependencies installed yet; `docs/api-contract.md`, `docs/openapi.yaml`, `backend/`, `mock-server/`, and `agent/` were not modified.
 
+## 10 December 2026 — GitHub foundation and development branches
+
+The user authorized publication of the provisional v0.2.1 foundation while **Developer 2 contract approval remains PENDING**. The private repository is [RohitM2005/AgentShield](https://github.com/RohitM2005/AgentShield). The initial commit is `99fd2f4b16bf7a973e210a5ed4925fd8db3bac61`. The staged review covered all 37 foundation files, including five environment examples. Private environment files were excluded. The only credential-like assignment flagged in the staged scan was a synthetic login example.
+
+| Command | Observed result |
+|---|---|
+| `git status --porcelain=v2 --branch --untracked-files=all`, `git rev-parse HEAD`, `git remote -v`, `git ls-remote origin` | Clean local main at the approved commit, the requested HTTPS origin, and zero advertised remote refs before publication. |
+| `git push -u origin main` | Created remote main and configured tracking. |
+| `git branch feature/frontend-agent 99fd2f4b16bf7a973e210a5ed4925fd8db3bac61` and `git branch feature/backend 99fd2f4b16bf7a973e210a5ed4925fd8db3bac61` | Created both branches from the same foundation commit. |
+| `git push --atomic -u origin feature/frontend-agent feature/backend` | Created both remote branches together and configured their matching upstreams. |
+| `git ls-remote --heads origin` | Exactly three heads. main, feature/frontend-agent and feature/backend all pointed to the full foundation hash above. |
+| `git status --porcelain --untracked-files=all` followed by `git switch feature/frontend-agent` | Clean before switching. Developer 1's workspace switched to the tracking branch. |
+
+Developer 2 can clone directly with `git clone --branch feature/backend https://github.com/RohitM2005/AgentShield.git`. The integration/mvp branch is reserved for later. This setup record changes only project-status.md and CHANGELOG.md and requires separate approval to push. Phase 01 remains **NOT STARTED**.
+
 ### Pending decisions
 
 1. Developer 2 reviews the identical specification revision, fixture matrix and handover, then explicitly signs off. Record the reviewer, date and approved revision.
-2. User approval is required before Git setup. The CMD procedure is in [CONTRIBUTING.md](../CONTRIBUTING.md).
+2. User approval is pending for publication of the separate documentation follow-up on feature/frontend-agent.
 3. Phase 01 explicit authorization (and approval to install frontend npm + Fontsource packages) is required before frontend scaffolding begins. (Visual design reference and tokens are now approved; `docs/references/frontend-reference.webp` is not saved in the repo—artwork relies on the user-provided screenshot in chat.)
 4. Backend implementation, seeding, runtime security testing and any administrative reconciliation tool remain outside this documentation phase. Java 21/Maven wrapper/PostgreSQL checks on Developer 2’s machine belong to the backend phase.

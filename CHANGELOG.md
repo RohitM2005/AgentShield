@@ -12,3 +12,9 @@ Restored the reviewed operation and schema baseline into the empty OpenAPI file.
 - Configuration and progress: `.gitignore`, `frontend/.env.example`, `mock-server/.env.example`, `agent/.env.example`, `backend/.env.example`, `docs/project-status.md`, `CHANGELOG.md`. The existing root template was inspected.
 
 Executed `npx --yes @redocly/cli@2.89.0 --version` (2.89.0) and `npx --yes @redocly/cli@2.89.0 lint docs/openapi.yaml` (exit 0, zero errors, three reviewed warnings). Bundle inspection and SHA-256 checks agreed on 13 operations, six mappings and both test vectors. Environment probes located bundled Maven 3.9.9 outside PATH. See the [status record](docs/project-status.md) for commands, tool versions, warning reasons and scope. Developer 2 approval, Git setup approval, design reference and Phase 01 approval remain pending. All runtime tests are NOT RUN.
+
+## GitHub foundation published — 2026-12-10
+
+Published provisional contract v0.2.1 at `99fd2f4b16bf7a973e210a5ed4925fd8db3bac61` in the private AgentShield repository. Pushed main with `git push -u origin main` and both development branches with `git push --atomic -u origin feature/frontend-agent feature/backend`. Verified all three hashes with `git ls-remote --heads origin`. Each local branch tracks its matching origin branch. Developer 1 switched to feature/frontend-agent.
+
+This follow-up updates only CHANGELOG.md and [project-status.md](docs/project-status.md). Developer 2 contract approval and permission to push the documentation commit remain **PENDING**. Phase 01 has not started.
