@@ -1,0 +1,2 @@
+# Step-by-step schedule
+10 Dec: 00 foundation, 01 frontend; friend starts 06 after contract approval. 11 Dec: 02 and 03; friend decision engine. 12 Dec: 04 and 05; friend execution; 07 integration if ready. 13 Dec: 08 testing, freeze, rehearsal. 14 Dec: review. If behind, cut charts, animation and optional policies page first; keep core approval and audit. Open each prompt file, copy its entire text into Antigravity, approve plan and dependencies, run checks, then move to next prompt. Do not paste all prompts at once. No software is installed by this kit.

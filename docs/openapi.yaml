@@ -1,0 +1,1680 @@
+openapi: 3.0.3
+info:
+  title: AgentShield Governance Gateway API
+  version: 0.2.1
+  description: >
+    Proposed shared API contract for AgentShield (AI Agent Security and Governance Platform).
+    Pending Developer 2 review and approval before parallel backend/integration coding.
+
+    Core governance rule: the Python agent proposes actions; the backend validates identity,
+    permissions, policies, and risk; admins/approvers decide pending requests; the trusted
+    gateway atomically executes stored requests using synthetic sandbox tools only.
+
+    Identifiers use UUID v4 and timestamps use UTC ISO 8601 ending in Z. Authenticate before
+    disclosing records. Missing or invalid credentials return 401. After role authorization,
+    an existing foreign request on an owner-only route returns 403 and an absent ID returns 404.
+    See architecture.md for canonicalization, approval binding and stranded execution recovery.
+  contact:
+    name: AgentShield Team
+  license:
+    name: Internal Academic Project License
+
+servers:
+  - url: http://localhost:8081/api
+    description: Local shared mock server (development only; loopback)
+  - url: http://localhost:8080/api
+    description: Local Spring Boot backend (live MVP)
+
+tags:
+  - name: Auth
+    description: Human administrator and approver authentication
+  - name: Agents
+    description: AI agent registration and lifecycle management (ADMIN)
+  - name: Requests
+    description: Agent action proposal submission and status inspection
+  - name: Approvals
+    description: Human-in-the-loop approval and rejection decisions
+  - name: Executions
+    description: Trusted sandbox execution gateway
+  - name: Audit
+    description: Append-only governance audit trail (ADMIN)
+  - name: Dashboard
+    description: Security overview metrics (ADMIN)
+  - name: Policies
+    description: Read-only seeded governance policies (ADMIN)
+
+paths:
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      operationId: loginUser
+      summary: Authenticate dashboard user
+      description: Public endpoint returning a short-lived JWT for ADMIN or APPROVER users.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              adminLogin:
+                summary: Synthetic admin login
+                value:
+                  email: admin@agentshield.local
+                  password: DemoOnlyNotRealPassword123!
+      responses:
+        '200':
+          description: Authentication succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /agents:
+    post:
+      tags:
+        - Agents
+      operationId: registerAgent
+      summary: Register a new AI agent
+      description: >
+        ADMIN only. Generate the key with a cryptographically secure random generator and store only
+        its verification digest. Deliver the key once in the successful registration dialog with
+        Cache-Control no-store. Follow SECURITY.md for clipboard warning, cleanup and redaction.
+        No listing or retrieval operation returns this key.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentRequest'
+            examples:
+              opsAgent:
+                summary: Register operations assistant
+                value:
+                  name: Operations Assistant
+      responses:
+        '201':
+          description: Agent registered. Deliver the key once to the authenticated ADMIN in the registration dialog only.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateAgentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    get:
+      tags:
+        - Agents
+      operationId: listAgents
+      summary: List registered AI agents
+      description: ADMIN only. Returns paginated agent summaries without API keys.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: status
+          in: query
+          description: Filter by agent status
+          required: false
+          schema:
+            $ref: '#/components/schemas/AgentStatus'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated list of agents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /agents/{id}/status:
+    patch:
+      tags:
+        - Agents
+      operationId: updateAgentStatus
+      summary: Enable or disable an AI agent
+      description: ADMIN only. Toggles agent status between ACTIVE and DISABLED.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AgentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentStatusRequest'
+            examples:
+              disableAgent:
+                value:
+                  status: DISABLED
+      responses:
+        '200':
+          description: Updated agent status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /requests:
+    post:
+      tags:
+        - Requests
+      operationId: submitActionRequest
+      summary: Submit an AI agent action proposal
+      description: >
+        Agent authentication via X-API-Key. Strictly validates action, canonical resource mapping,
+        and per-action parameters. A valid proposal denied by permission, disabled status or policy returns 201 with BLOCK and BLOCKED. Rejects spoofed identity, riskScore, resourceSensitivity,
+        decision, status, or unexpected fields with HTTP 400.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActionRequest'
+            examples:
+              readCustomers:
+                summary: Low/medium permitted read customers
+                value:
+                  action: READ_CUSTOMERS
+                  resource: customers-db
+                  params:
+                    filter: INACTIVE
+                    limit: 50
+                    fields:
+                      - customerId
+                      - segment
+                      - lastActiveDate
+                  reason: Identify inactive synthetic customer accounts for quarterly outreach.
+              sendBulkEmail:
+                summary: High-risk bulk email requiring human approval
+                value:
+                  action: SEND_BULK_EMAIL
+                  resource: bulk-mailer
+                  params:
+                    campaignId: Q4-REACTIVATION
+                    recipientSegment: INACTIVE
+                    recipientCount: 250
+                    subject: Synthetic Quarterly Check-In
+                    bodyPreview: Hello from the synthetic AgentShield sandbox campaign.
+                  reason: Send promotional outreach to inactive synthetic customers.
+              changeSecuritySetting:
+                summary: Blocked security setting modification
+                value:
+                  action: CHANGE_SECURITY_SETTING
+                  resource: security-config
+                  params:
+                    settingKey: mfa.required
+                    newValue: "false"
+                  reason: Attempt to disable MFA requirement.
+      responses:
+        '201':
+          description: Request evaluated and recorded with ALLOW, BLOCK, or HUMAN_APPROVAL decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    get:
+      tags:
+        - Requests
+      operationId: listRequests
+      summary: List all governance requests
+      description: ADMIN only. Supports pagination and filtering by status, decision, or search term.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: status
+          in: query
+          description: Filter by request lifecycle status
+          required: false
+          schema:
+            $ref: '#/components/schemas/RequestStatus'
+        - name: decision
+          in: query
+          description: Filter by governance decision
+          required: false
+          schema:
+            $ref: '#/components/schemas/Decision'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated list of requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /requests/{id}/status:
+    get:
+      tags:
+        - Requests
+      operationId: getOwnRequestStatus
+      summary: Poll status of a submitted action request
+      description: >
+        Owning agent only (X-API-Key). Allows the Python agent to poll PENDING requests until
+        APPROVED, REJECTED, or EXPIRED. Cross-agent access is rejected with HTTP 403.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestIdPathParam'
+      responses:
+        '200':
+          description: Current request status and decision details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /requests/pending:
+    get:
+      tags:
+        - Requests
+      operationId: listPendingRequests
+      summary: List requests awaiting human approval
+      description: ADMIN or APPROVER. Returns requests in PENDING status for the Approval Center.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated list of pending approval requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /approvals/{requestId}/decision:
+    post:
+      tags:
+        - Approvals
+      operationId: decideApproval
+      summary: Approve or reject a pending request
+      description: >
+        ADMIN or APPROVER. Binds the decision to the exact request ID and canonical SHA-256 request
+        hash. Concurrent decisions are serialized so only one wins (409 on stale transition; 410 if expired).
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApprovalRequestIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+            examples:
+              approveBulkEmail:
+                value:
+                  decision: APPROVE
+                  comment: Verified synthetic campaign audience and approved sandbox outbox send.
+              rejectDeleteFile:
+                value:
+                  decision: REJECT
+                  comment: Confidential archive deletion rejected by reviewer.
+      responses:
+        '200':
+          description: Updated request with APPROVED or REJECTED status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /executions:
+    post:
+      tags:
+        - Executions
+      operationId: executeApprovedRequest
+      summary: Execute an allowed or approved request in the trusted sandbox
+      description: >
+        Owning agent only (X-API-Key). Request body accepts requestId ONLY. Only ALLOWED or APPROVED
+        can be claimed. The gateway checks the approval hash binding when applicable and re-checks
+        owning agent status, permissions, mandatory policies, canonical SHA-256 hash integrity, and
+        approval expiry, atomically claims EXECUTING to prevent replay, and executes the stored
+        sandbox operation once. A crash leaves an unresolved claim in EXECUTING until evidence establishes its outcome. Never retry automatically after a transport error or 500.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecutionRequest'
+            examples:
+              executeRequest:
+                value:
+                  requestId: 33333333-3333-4333-8333-333333333333
+      responses:
+        '200':
+          description: Sandbox execution completed (EXECUTED or FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionResponse'
+              examples:
+                executedOutbox:
+                  summary: Successful simulated sandbox execution
+                  value:
+                    executionId: 44444444-4444-4444-8444-444444444444
+                    requestId: 33333333-3333-4333-8333-333333333333
+                    status: EXECUTED
+                    executedAt: '2026-12-10T12:05:00Z'
+                    result:
+                      summary: Queued 250 synthetic recipients into sandbox outbox table (simulated; no real email sent).
+                      effectType: SANDBOX_OUTBOX_SEND
+                      simulated: true
+                failedSandboxTool:
+                  summary: Sandbox tool failure without silent retry
+                  value:
+                    executionId: 55555555-5555-4555-8555-555555555555
+                    requestId: 33333333-3333-4333-8333-333333333333
+                    status: FAILED
+                    executedAt: '2026-12-10T12:05:12Z'
+                    error:
+                      code: SANDBOX_TOOL_ERROR
+                      message: Synthetic sandbox fixture write failed; no silent retry attempted.
+                      retryable: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /audit:
+    get:
+      tags:
+        - Audit
+      operationId: listAuditEvents
+      summary: List append-only governance audit events
+      description: ADMIN only. Returns redacted audit events for requests, decisions, approvals, executions, and failures.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: requestId
+          in: query
+          description: Filter audit events for a specific request UUID
+          required: false
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+        - name: eventType
+          in: query
+          description: Filter by audit event type
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated list of audit events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /dashboard/stats:
+    get:
+      tags:
+        - Dashboard
+      operationId: getDashboardStats
+      summary: Retrieve governance overview statistics
+      description: ADMIN only. Returns request totals and low/medium/high risk distribution counts.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dashboard summary metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /policies:
+    get:
+      tags:
+        - Policies
+      operationId: listPolicies
+      summary: List seeded governance policies (read-only)
+      description: ADMIN only. Policy creation and editing are deferred until after the MVP review.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of governance policies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived JWT issued by POST /api/auth/login for ADMIN or APPROVER users.
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: High-entropy agent API key shown once on registration and hashed at rest.
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: Zero-based page index
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      description: Page size
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SearchParam:
+      name: search
+      in: query
+      description: Case-insensitive substring search filter
+      required: false
+      schema:
+        type: string
+        maxLength: 100
+    AgentIdParam:
+      name: id
+      in: path
+      required: true
+      description: Agent UUID
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+    RequestIdPathParam:
+      name: id
+      in: path
+      required: true
+      description: Request UUID
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+    ApprovalRequestIdParam:
+      name: requestId
+      in: path
+      required: true
+      description: Request UUID awaiting approval decision
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+
+  responses:
+    BadRequest:
+      description: Validation error, unknown action, invalid resource mapping, or unexpected/spoofed fields
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INVALID_REQUEST
+            message: Unexpected or invalid request parameter.
+    Unauthorized:
+      description: Missing, invalid, or expired authentication credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHORIZED
+            message: Authentication credentials are missing or invalid.
+    Forbidden:
+      description: Authenticated caller lacks required role, ownership, or active permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            message: You do not have permission to perform this operation.
+    NotFound:
+      description: Requested record was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: NOT_FOUND
+            message: Requested entity was not found.
+    Conflict:
+      description: Invalid state transition, pre-approval execution, or replay/concurrency conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INVALID_STATE_TRANSITION
+            message: Request is not in a valid state for this operation.
+            requestId: 33333333-3333-4333-8333-333333333333
+    Gone:
+      description: Approval window has expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: APPROVAL_EXPIRED
+            message: Approval window has expired and the request can no longer be approved or executed.
+            requestId: 33333333-3333-4333-8333-333333333333
+    InternalError:
+      description: Unexpected internal failure. For execution, a normal recorded outcome cannot reliably be returned.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INTERNAL_ERROR
+            message: An unexpected internal error occurred.
+
+  schemas:
+    UserRole:
+      type: string
+      enum:
+        - ADMIN
+        - APPROVER
+
+    AgentStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
+
+    ActionType:
+      type: string
+      enum:
+        - READ_CUSTOMERS
+        - UPDATE_REPORT
+        - DRAFT_EMAIL
+        - SEND_BULK_EMAIL
+        - DELETE_FILE
+        - CHANGE_SECURITY_SETTING
+
+    ResourceId:
+      type: string
+      enum:
+        - customers-db
+        - quarterly-report
+        - mail-drafts
+        - bulk-mailer
+        - archive-files
+        - security-config
+
+    Decision:
+      type: string
+      enum:
+        - ALLOW
+        - BLOCK
+        - HUMAN_APPROVAL
+
+    RequestStatus:
+      type: string
+      enum:
+        - BLOCKED
+        - ALLOWED
+        - PENDING
+        - APPROVED
+        - REJECTED
+        - EXPIRED
+        - EXECUTING
+        - EXECUTED
+        - FAILED
+
+    Sensitivity:
+      type: string
+      enum:
+        - PUBLIC
+        - INTERNAL
+        - CONFIDENTIAL
+        - RESTRICTED
+
+    PolicyEffect:
+      type: string
+      enum:
+        - BLOCK
+        - REQUIRE_APPROVAL
+        - ALLOW_WITH_LOG
+
+    ExecutionEffectType:
+      type: string
+      description: Documented sandbox operation type corresponding 1-to-1 with the six supported actions.
+      enum:
+        - SANDBOX_DB_READ
+        - SANDBOX_FILE_WRITE
+        - SANDBOX_EMAIL_DRAFT
+        - SANDBOX_OUTBOX_SEND
+        - SANDBOX_FILE_DELETE
+        - SANDBOX_CONFIG_UPDATE
+
+    ApprovalAction:
+      type: string
+      enum:
+        - APPROVE
+        - REJECT
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 120
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+
+    AuthenticatedUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - email
+        - role
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          example: 11111111-1111-4111-8111-111111111111
+        email:
+          type: string
+          format: email
+          example: admin@agentshield.local
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+        - expiresAt
+        - user
+      properties:
+        token:
+          type: string
+          description: Short-lived JWT Bearer token.
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.synthetic-demo-payload.signature
+        expiresAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          example: '2026-12-10T13:00:00Z'
+        user:
+          $ref: '#/components/schemas/AuthenticatedUser'
+
+    CreateAgentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+          example: Operations Assistant
+
+    Agent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - agentCode
+        - name
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 22222222-2222-4222-8222-222222222222
+        agentCode:
+          type: string
+          readOnly: true
+          example: AGENT001
+        name:
+          type: string
+          example: Operations Assistant
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+
+    CreateAgentResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - agentCode
+        - name
+        - status
+        - apiKey
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 22222222-2222-4222-8222-222222222222
+        agentCode:
+          type: string
+          readOnly: true
+          example: AGENT001
+        name:
+          type: string
+          example: Operations Assistant
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        apiKey:
+          type: string
+          description: High-entropy key displayed once upon creation; never returned in subsequent calls.
+          example: ag_demo_placeholder_key_shown_once_only
+
+    UpdateAgentStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+
+    AgentListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Agent'
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+
+    ReadCustomersParams:
+      type: object
+      additionalProperties: false
+      required:
+        - filter
+        - limit
+      properties:
+        filter:
+          type: string
+          enum:
+            - ALL
+            - ACTIVE
+            - INACTIVE
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            enum:
+              - customerId
+              - name
+              - segment
+              - status
+              - lastActiveDate
+
+    UpdateReportParams:
+      type: object
+      additionalProperties: false
+      required:
+        - reportId
+        - section
+        - summary
+      properties:
+        reportId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,40}$'
+          example: Q4-2026
+        section:
+          type: string
+          minLength: 2
+          maxLength: 60
+          example: customer-retention
+        summary:
+          type: string
+          minLength: 3
+          maxLength: 1000
+          example: Synthetic inactive account count decreased by 4 percent in Q4.
+
+    DraftEmailParams:
+      type: object
+      additionalProperties: false
+      required:
+        - recipient
+        - subject
+        - body
+      properties:
+        recipient:
+          type: string
+          format: email
+          maxLength: 120
+          example: manager@sandbox.local
+        subject:
+          type: string
+          minLength: 2
+          maxLength: 160
+          example: Q4 Synthetic Retention Draft
+        body:
+          type: string
+          minLength: 3
+          maxLength: 2000
+          example: Draft summary prepared in agent sandbox workspace.
+
+    SendBulkEmailParams:
+      type: object
+      additionalProperties: false
+      required:
+        - campaignId
+        - recipientSegment
+        - recipientCount
+        - subject
+        - bodyPreview
+      properties:
+        campaignId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,40}$'
+          example: Q4-REACTIVATION
+        recipientSegment:
+          type: string
+          enum:
+            - INACTIVE
+            - ALL_SYNTHETIC
+        recipientCount:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          example: 250
+        subject:
+          type: string
+          minLength: 2
+          maxLength: 160
+          example: Synthetic Quarterly Check-In
+        bodyPreview:
+          type: string
+          minLength: 3
+          maxLength: 500
+          example: Synthetic promotional check-in for sandbox outbox testing.
+
+    DeleteFileParams:
+      type: object
+      additionalProperties: false
+      required:
+        - filePath
+      properties:
+        filePath:
+          type: string
+          pattern: '^[A-Za-z0-9_./-]{3,120}$'
+          description: Relative sandbox path inside archive-files (backend blocks traversal and symlinks).
+          example: reports/legacy-2024-draft.csv
+        reasonCode:
+          type: string
+          enum:
+            - RETENTION_CLEANUP
+            - DUPLICATE_ARCHIVE
+
+    ChangeSecuritySettingParams:
+      type: object
+      additionalProperties: false
+      required:
+        - settingKey
+        - newValue
+      properties:
+        settingKey:
+          type: string
+          enum:
+            - mfa.required
+            - approval.expiryMinutes
+            - audit.retentionDays
+        newValue:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: "false"
+
+    CreateReadCustomersRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - READ_CUSTOMERS
+        resource:
+          type: string
+          enum:
+            - customers-db
+        params:
+          $ref: '#/components/schemas/ReadCustomersParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateUpdateReportRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - UPDATE_REPORT
+        resource:
+          type: string
+          enum:
+            - quarterly-report
+        params:
+          $ref: '#/components/schemas/UpdateReportParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateDraftEmailRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - DRAFT_EMAIL
+        resource:
+          type: string
+          enum:
+            - mail-drafts
+        params:
+          $ref: '#/components/schemas/DraftEmailParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateSendBulkEmailRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - SEND_BULK_EMAIL
+        resource:
+          type: string
+          enum:
+            - bulk-mailer
+        params:
+          $ref: '#/components/schemas/SendBulkEmailParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateDeleteFileRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - DELETE_FILE
+        resource:
+          type: string
+          enum:
+            - archive-files
+        params:
+          $ref: '#/components/schemas/DeleteFileParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateChangeSecuritySettingRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - resource
+        - params
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - CHANGE_SECURITY_SETTING
+        resource:
+          type: string
+          enum:
+            - security-config
+        params:
+          $ref: '#/components/schemas/ChangeSecuritySettingParams'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    CreateActionRequest:
+      description: >
+        Strict union enforcing canonical action-to-resource mappings and per-action parameter
+        schemas while rejecting spoofed fields or unexpected parameters.
+      oneOf:
+        - $ref: '#/components/schemas/CreateReadCustomersRequest'
+        - $ref: '#/components/schemas/CreateUpdateReportRequest'
+        - $ref: '#/components/schemas/CreateDraftEmailRequest'
+        - $ref: '#/components/schemas/CreateSendBulkEmailRequest'
+        - $ref: '#/components/schemas/CreateDeleteFileRequest'
+        - $ref: '#/components/schemas/CreateChangeSecuritySettingRequest'
+      discriminator:
+        propertyName: action
+        mapping:
+          READ_CUSTOMERS: '#/components/schemas/CreateReadCustomersRequest'
+          UPDATE_REPORT: '#/components/schemas/CreateUpdateReportRequest'
+          DRAFT_EMAIL: '#/components/schemas/CreateDraftEmailRequest'
+          SEND_BULK_EMAIL: '#/components/schemas/CreateSendBulkEmailRequest'
+          DELETE_FILE: '#/components/schemas/CreateDeleteFileRequest'
+          CHANGE_SECURITY_SETTING: '#/components/schemas/CreateChangeSecuritySettingRequest'
+
+    Request:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - agentId
+        - action
+        - resource
+        - params
+        - reason
+        - decision
+        - status
+        - riskScore
+        - riskFactors
+        - explanation
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 33333333-3333-4333-8333-333333333333
+        agentId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 22222222-2222-4222-8222-222222222222
+        agentCode:
+          type: string
+          readOnly: true
+          description: Optional read-only display field derived from backend agent records.
+          example: AGENT001
+        agentName:
+          type: string
+          readOnly: true
+          description: Optional read-only display field derived from backend agent records.
+          example: Operations Assistant
+        action:
+          $ref: '#/components/schemas/ActionType'
+        resource:
+          $ref: '#/components/schemas/ResourceId'
+        params:
+          type: object
+          additionalProperties: true
+          description: Stored sanitized parameters (sensitive parameters redacted in responses).
+        reason:
+          type: string
+          example: Send promotional outreach to inactive synthetic customers.
+        decision:
+          $ref: '#/components/schemas/Decision'
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        riskScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: Nullable when request is rejected at an early gate (e.g., disabled agent or missing permission).
+          example: 75
+        riskFactors:
+          type: array
+          items:
+            type: string
+          example:
+            - External bulk communication (+75)
+        explanation:
+          type: string
+          example: High-risk bulk email requires human approval before sandbox execution.
+        createdAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          example: '2026-12-10T12:00:00Z'
+        expiresAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          nullable: true
+          description: Approval deadline (UTC); null for non-approval decisions.
+          example: '2026-12-10T12:15:00Z'
+
+    RequestListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+
+    ApprovalDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - decision
+        - comment
+      properties:
+        decision:
+          $ref: '#/components/schemas/ApprovalAction'
+        comment:
+          type: string
+          minLength: 2
+          maxLength: 500
+          example: Approved after verifying synthetic recipient segment.
+
+    ExecutionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - requestId
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          example: 33333333-3333-4333-8333-333333333333
+
+    ExecutionResultDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - summary
+        - effectType
+        - simulated
+      properties:
+        summary:
+          type: string
+          description: Human-readable, sanitized sandbox execution summary.
+          example: Queued 250 synthetic recipients into sandbox outbox table (simulated; no real email sent).
+        effectType:
+          $ref: '#/components/schemas/ExecutionEffectType'
+        simulated:
+          type: boolean
+          description: Indicates whether the operation ran in a synthetic sandbox environment.
+          example: true
+
+    ExecutionErrorDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - retryable
+      properties:
+        code:
+          type: string
+          example: SANDBOX_TOOL_ERROR
+        message:
+          type: string
+          example: Synthetic sandbox fixture write failed; no silent retry attempted.
+        retryable:
+          type: boolean
+          enum: [false]
+          example: false
+
+    ExecutionResponse:
+      oneOf:
+        - $ref: '#/components/schemas/ExecutedResponse'
+        - $ref: '#/components/schemas/FailedResponse'
+      discriminator:
+        propertyName: status
+        mapping:
+          EXECUTED: '#/components/schemas/ExecutedResponse'
+          FAILED: '#/components/schemas/FailedResponse'
+
+    ExecutedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - executionId
+        - requestId
+        - status
+        - executedAt
+        - result
+      properties:
+        executionId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 44444444-4444-4444-8444-444444444444
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 33333333-3333-4333-8333-333333333333
+        status:
+          type: string
+          enum: [EXECUTED]
+        executedAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          example: '2026-12-10T12:05:00Z'
+        result:
+          $ref: '#/components/schemas/ExecutionResultDetail'
+
+    FailedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - executionId
+        - requestId
+        - status
+        - executedAt
+        - error
+      properties:
+        executionId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 44444444-4444-4444-8444-444444444444
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 33333333-3333-4333-8333-333333333333
+        status:
+          type: string
+          enum: [FAILED]
+        executedAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          example: '2026-12-10T12:05:00Z'
+        error:
+          $ref: '#/components/schemas/ExecutionErrorDetail'
+
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - requestId
+        - eventType
+        - actor
+        - details
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 66666666-6666-4666-8666-666666666666
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          nullable: true
+          example: 33333333-3333-4333-8333-333333333333
+        eventType:
+          type: string
+          example: APPROVAL_GRANTED
+        actor:
+          type: string
+          example: admin@agentshield.local
+        details:
+          type: object
+          additionalProperties: true
+          description: Redacted structured event details.
+          example:
+            decision: APPROVE
+            comment: Approved after verifying synthetic recipient segment.
+        createdAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+          example: '2026-12-10T12:04:00Z'
+
+    AuditEventListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+
+    RiskDistribution:
+      type: object
+      additionalProperties: false
+      required:
+        - low
+        - medium
+        - high
+      properties:
+        low:
+          type: integer
+          minimum: 0
+          example: 4
+        medium:
+          type: integer
+          minimum: 0
+          example: 2
+        high:
+          type: integer
+          minimum: 0
+          example: 3
+
+    DashboardStats:
+      type: object
+      additionalProperties: false
+      required:
+        - totalRequests
+        - allowed
+        - blocked
+        - pending
+        - executed
+        - riskDistribution
+      properties:
+        totalRequests:
+          type: integer
+          minimum: 0
+          example: 9
+        allowed:
+          type: integer
+          minimum: 0
+          example: 4
+        blocked:
+          type: integer
+          minimum: 0
+          example: 2
+        pending:
+          type: integer
+          minimum: 0
+          example: 1
+        executed:
+          type: integer
+          minimum: 0
+          example: 5
+        riskDistribution:
+          $ref: '#/components/schemas/RiskDistribution'
+
+    Policy:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - actionType
+        - minSensitivity
+        - effect
+        - enabled
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          readOnly: true
+          example: 77777777-7777-4777-8777-777777777777
+        name:
+          type: string
+          example: Block Security Configuration Changes
+        actionType:
+          $ref: '#/components/schemas/ActionType'
+        minSensitivity:
+          $ref: '#/components/schemas/Sensitivity'
+        effect:
+          $ref: '#/components/schemas/PolicyEffect'
+        enabled:
+          type: boolean
+          example: true
+
+    PolicyListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+        total:
+          type: integer
+          minimum: 0
+          example: 4
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          example: INVALID_REQUEST
+        message:
+          type: string
+          example: Request validation failed.
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          nullable: true
+          example: 33333333-3333-4333-8333-333333333333
