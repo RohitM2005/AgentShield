@@ -25,12 +25,6 @@ export interface NormalizedApiError {
   isForbiddenError: boolean;
 }
 
-interface RawErrorPayload {
-  code?: unknown;
-  message?: unknown;
-  requestId?: unknown;
-}
-
 export class ApiClientError extends Error {
   readonly normalized: NormalizedApiError;
 
@@ -92,18 +86,16 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
     }
 
     const status = error.response.status;
-    const rawData = (error.response.data ?? {}) as RawErrorPayload;
-    const code = typeof rawData.code === 'string' && rawData.code.trim() ? rawData.code.trim() : `HTTP_${status}`;
-    const requestId = typeof rawData.requestId === 'string' ? rawData.requestId : null;
-    const serverMsg =
-      typeof rawData.message === 'string' && rawData.message.trim() ? rawData.message.trim() : null;
+    // Network errors and authentication responses can carry sensitive server text.
+    const code = `HTTP_${status}`;
+    const requestId = null;
 
     if (status === 400) {
       return {
         kind: 'validation',
         status,
         code,
-        message: serverMsg ?? 'The request payload or parameters were rejected.',
+        message: 'The request payload or parameters were rejected.',
         requestId,
         isNetworkError: false,
         isAuthError: false,
@@ -116,7 +108,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         kind: 'unauthorized',
         status,
         code,
-        message: serverMsg ?? 'Authentication failed or your session has expired.',
+        message: 'Authentication failed or your session has expired.',
         requestId,
         isNetworkError: false,
         isAuthError: true,
@@ -129,7 +121,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         kind: 'forbidden',
         status,
         code,
-        message: serverMsg ?? 'You do not have permission to perform this operation.',
+        message: 'You do not have permission to perform this operation.',
         requestId,
         isNetworkError: false,
         isAuthError: false,
@@ -142,7 +134,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         kind: 'not_found',
         status,
         code,
-        message: serverMsg ?? 'The requested record was not found.',
+        message: 'The requested record was not found.',
         requestId,
         isNetworkError: false,
         isAuthError: false,
@@ -155,7 +147,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         kind: 'conflict',
         status,
         code,
-        message: serverMsg ?? 'This operation conflicts with the current record state.',
+        message: 'This operation conflicts with the current record state.',
         requestId,
         isNetworkError: false,
         isAuthError: false,
@@ -168,7 +160,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         kind: 'expired',
         status,
         code,
-        message: serverMsg ?? 'This approval window has expired.',
+        message: 'This approval window has expired.',
         requestId,
         isNetworkError: false,
         isAuthError: false,
@@ -180,7 +172,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       kind: 'server',
       status,
       code,
-      message: serverMsg ?? 'An internal server error occurred. Do not retry state-changing actions blindly.',
+      message: 'The server reported an unexpected result. Refresh to verify the current state.',
       requestId,
       isNetworkError: false,
       isAuthError: false,
@@ -193,7 +185,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       kind: 'unknown',
       status: null,
       code: 'CLIENT_ERROR',
-      message: error.message,
+      message: 'An unexpected client error occurred.',
       requestId: null,
       isNetworkError: false,
       isAuthError: false,

@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { agentStatusResponse, isAgent, listResponse, registrationResponse } from './validation';
 import type {
   Agent,
   AgentListResponse,
@@ -30,26 +31,23 @@ export async function listAgents(params: ListAgentsParams = {}): Promise<AgentLi
   if (params.status) query.status = params.status;
   if (params.search && params.search.trim()) query.search = params.search.trim().slice(0, 100);
 
-  const response = await apiClient.get<AgentListResponse>('/agents', {
+  const response = await apiClient.get('/agents', {
     params: query,
     signal: params.signal,
   });
-  return response.data;
+  return listResponse(response.status === 200 ? response.data : null, isAgent);
 }
 
-export async function registerAgent(payload: CreateAgentRequest): Promise<RegisterAgentResult> {
+export async function registerAgent(payload: CreateAgentRequest, signal?: AbortSignal): Promise<RegisterAgentResult> {
   const body: CreateAgentRequest = { name: payload.name.trim() };
-  const response = await apiClient.post<CreateAgentResponse>('/agents', body);
-
-  const rawCacheControl = response.headers?.['cache-control'];
-  const cacheControlHeader = typeof rawCacheControl === 'string' ? rawCacheControl : null;
-  const cacheControlNoStore = Boolean(
-    cacheControlHeader && cacheControlHeader.toLowerCase().includes('no-store'),
-  );
+  const response = await apiClient.post('/agents', body, { signal });
+  const value = response.headers['cache-control'];
+  const cacheControlHeader = typeof value === 'string' ? value : null;
+  const agent = registrationResponse(response.status === 201 ? response.data : null, cacheControlHeader);
 
   return {
-    agent: response.data,
-    cacheControlNoStore,
+    agent,
+    cacheControlNoStore: true,
     cacheControlHeader,
   };
 }
@@ -57,8 +55,9 @@ export async function registerAgent(payload: CreateAgentRequest): Promise<Regist
 export async function updateAgentStatus(
   id: string,
   status: AgentStatus,
+  signal?: AbortSignal,
 ): Promise<Agent> {
   const body: UpdateAgentStatusRequest = { status };
-  const response = await apiClient.patch<Agent>(`/agents/${encodeURIComponent(id)}/status`, body);
-  return response.data;
+  const response = await apiClient.patch(`/agents/${encodeURIComponent(id)}/status`, body, { signal });
+  return agentStatusResponse(response.status === 200 ? response.data : null, id, status);
 }

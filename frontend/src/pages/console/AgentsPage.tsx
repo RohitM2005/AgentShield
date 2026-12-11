@@ -11,6 +11,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useViewLifetime } from '../../auth/useViewLifetime';
 import { listAgents, registerAgent, updateAgentStatus, type RegisterAgentResult } from '../../api/agents';
 import { normalizeApiError, type NormalizedApiError } from '../../api/errors';
 import { StatusBadge } from '../../components/ui/Badge';
@@ -31,6 +32,7 @@ import { useDebouncedValue } from '../../utils/useDebouncedValue';
 export function AgentsPage() {
   const { pushToast } = useToast();
   const location = useLocation();
+  const captureView = useViewLifetime();
 
   const [agents, setAgents] = useState<Agent[]>([]);
   const [total, setTotal] = useState(0);
@@ -49,6 +51,7 @@ export function AgentsPage() {
   const [registerValidation, setRegisterValidation] = useState<string | null>(null);
   const [registerApiError, setRegisterApiError] = useState<NormalizedApiError | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [registrationNeedsRefresh, setRegistrationNeedsRefresh] = useState(false);
 
   // One-time API key modal state (strictly transient in memory)
   const [createdResult, setCreatedResult] = useState<RegisterAgentResult | null>(null);
@@ -62,8 +65,11 @@ export function AgentsPage() {
   const [toggling, setToggling] = useState(false);
 
   const requestSeqRef = useRef(0);
+  const credentialRevision = useRef(0);
+  const reconcileAfter = useRef(0);
 
   const clearOneTimeKeyState = useCallback(() => {
+    credentialRevision.current++;
     setCreatedResult(null);
     setRevealKey(false);
     setKeyCopied(false);
@@ -95,6 +101,7 @@ export function AgentsPage() {
         if (seq !== requestSeqRef.current) return;
         setAgents(data.items);
         setTotal(data.total);
+        if (seq > reconcileAfter.current) setRegistrationNeedsRefresh(false);
       } catch (err) {
         if (signal?.aborted) return;
         if (seq !== requestSeqRef.current) return;
@@ -141,7 +148,8 @@ export function AgentsPage() {
 
   async function handleRegisterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (registering) return;
+    if (registering || registrationNeedsRefresh) return;
+    const view = captureView();
 
     const trimmed = agentName.trim();
     if (trimmed.length < 2 || trimmed.length > 80) {
@@ -154,7 +162,9 @@ export function AgentsPage() {
     setRegistering(true);
 
     try {
-      const result = await registerAgent({ name: trimmed });
+      const result = await registerAgent({ name: trimmed }, view.signal);
+      if (!view.isCurrent()) return;
+      credentialRevision.current++;
       setRegisterOpen(false);
       setAgentName('');
       setRevealKey(false);
@@ -162,26 +172,39 @@ export function AgentsPage() {
       setAcknowledgedSave(false);
       setCloseWarning(null);
       setCreatedResult(result);
-      void fetchAgents();
+      void fetchAgents(view.signal);
       pushToast({
         tone: 'success',
         title: `Agent registered (${result.agent.agentCode})`,
         message: 'Copy the one-time API key now. It cannot be retrieved again.',
       });
     } catch (err) {
-      setRegisterApiError(normalizeApiError(err));
+      if (!view.isCurrent()) return;
+      const error = normalizeApiError(err);
+      const ambiguous = error.kind === 'server' || error.isNetworkError;
+      if (ambiguous) {
+        reconcileAfter.current = requestSeqRef.current;
+        setRegistrationNeedsRefresh(true);
+      }
+      setRegisterApiError(ambiguous ? { ...error,
+        message: 'Registration could not be verified. The server may have created the agent. Close this dialog and refresh Agent Management to reconcile it.',
+      } : error);
     } finally {
-      setRegistering(false);
+      if (view.isCurrent()) setRegistering(false);
     }
   }
 
   async function handleCopyKey() {
     if (!createdResult?.agent.apiKey) return;
+    const view = captureView();
+    const revision = credentialRevision.current;
     try {
       await navigator.clipboard.writeText(createdResult.agent.apiKey);
+      if (!view.isCurrent() || revision !== credentialRevision.current) return;
       setKeyCopied(true);
       setCloseWarning(null);
     } catch {
+      if (!view.isCurrent() || revision !== credentialRevision.current) return;
       pushToast({
         tone: 'error',
         title: 'Clipboard write failed',
@@ -202,12 +225,14 @@ export function AgentsPage() {
 
   async function handleConfirmToggleStatus() {
     if (!pendingToggleAgent || toggling) return;
+    const view = captureView();
     const nextStatus: AgentStatus =
       pendingToggleAgent.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
 
     setToggling(true);
     try {
-      const updated = await updateAgentStatus(pendingToggleAgent.id, nextStatus);
+      const updated = await updateAgentStatus(pendingToggleAgent.id, nextStatus, view.signal);
+      if (!view.isCurrent()) return;
       setAgents((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
       );
@@ -218,14 +243,21 @@ export function AgentsPage() {
       });
       setPendingToggleAgent(null);
     } catch (err) {
+      if (!view.isCurrent()) return;
       const normalized = normalizeApiError(err);
+      if (normalized.kind === 'server' || normalized.isNetworkError) {
+        setPendingToggleAgent(null);
+        void fetchAgents(view.signal);
+      }
       pushToast({
         tone: 'error',
         title: `Status update failed (${normalized.code})`,
-        message: normalized.message,
+        message: normalized.kind === 'server' || normalized.isNetworkError
+          ? 'The status change could not be verified. Reconcile the current agent status before submitting another change.'
+          : normalized.message,
       });
     } finally {
-      setToggling(false);
+      if (view.isCurrent()) setToggling(false);
     }
   }
 
@@ -378,7 +410,7 @@ export function AgentsPage() {
             <Button variant="secondary" onClick={closeRegisterModal} disabled={registering}>
               Cancel
             </Button>
-            <Button type="submit" form="register-agent-form" loading={registering}>
+            <Button type="submit" form="register-agent-form" loading={registering} disabled={registrationNeedsRefresh}>
               {registering ? 'Registering...' : 'Register Agent'}
             </Button>
           </>

@@ -1,8 +1,8 @@
 import { apiClient } from './client';
 import type { AuditEventListResponse } from '../types/api';
 
-export const UUID_V4_PATTERN =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
+import { isAuditEvent, listResponse } from './validation';
+export { UUID_V4_PATTERN } from './validation';
 
 export interface ListAuditEventsParams {
   page?: number;
@@ -30,9 +30,9 @@ export async function listAuditEvents(
     query.search = params.search.trim().slice(0, 100);
   }
 
-  const response = await apiClient.get<AuditEventListResponse>('/audit', {
+  const response = await apiClient.get('/audit', {
     params: query,
     signal: params.signal,
   });
-  return response.data;
+  return listResponse(response.status === 200 ? response.data : null, isAuditEvent);
 }

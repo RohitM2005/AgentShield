@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import type { Decision, RequestListResponse, RequestStatus } from '../types/api';
+import { isRequest, listResponse } from './validation';
 
 export interface ListRequestsParams {
   page?: number;
@@ -19,9 +20,9 @@ export async function listRequests(params: ListRequestsParams = {}): Promise<Req
   if (params.decision) query.decision = params.decision;
   if (params.search && params.search.trim()) query.search = params.search.trim().slice(0, 100);
 
-  const response = await apiClient.get<RequestListResponse>('/requests', {
+  const response = await apiClient.get('/requests', {
     params: query,
     signal: params.signal,
   });
-  return response.data;
+  return listResponse(response.status === 200 ? response.data : null, isRequest);
 }

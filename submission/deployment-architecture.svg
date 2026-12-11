@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 740" width="1280" height="740" role="img" aria-labelledby="dep-title dep-desc">
+  <title id="dep-title">AgentShield Hybrid Deployment &amp; Authenticated MCP Architecture</title>
+  <desc id="dep-desc">Deployment topology showing local development loopback services, proposed authenticated MCP server and HTTPS tunnel for ChatGPT Plus and Claude Free, and future Docker Compose production layout.</desc>
+  <defs>
+    <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#171717" />
+    </marker>
+    <marker id="dep-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#525252" />
+    </marker>
+  </defs>
+
+  <rect width="1280" height="740" fill="#F2F2EF" />
+  <rect x="24" y="24" width="1232" height="692" rx="14" fill="#FFFFFF" stroke="#D9D9D6" stroke-width="1.5" />
+
+  <rect x="24" y="24" width="1232" height="70" rx="14" fill="#080808" />
+  <rect x="24" y="80" width="1232" height="14" fill="#080808" />
+  <text x="52" y="56" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700">AgentShield — Secure Hybrid Deployment &amp; MCP Connectivity</text>
+  <text x="52" y="78" fill="#B8B8B8" font-family="Consolas, monospace" font-size="12">ZERO ADDITIONAL SOFTWARE EXPENDITURE  |  HTTPS MANDATORY BEYOND LOOPBACK</text>
+
+  <!-- Zone 1: External Cloud AI Platforms -->
+  <rect x="52" y="122" width="260" height="390" rx="12" fill="#F2F2EF" stroke="#525252" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text x="70" y="148" fill="#080808" font-family="Consolas, monospace" font-size="12" font-weight="700">CLOUD AI PLATFORMS (PROPOSED)</text>
+
+  <rect x="70" y="164" width="224" height="154" rx="8" fill="#FFFFFF" stroke="#525252" stroke-dasharray="5 3" />
+  <text x="86" y="188" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">ChatGPT Plus</text>
+  <text x="86" y="210" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">• Custom MCP form confirmed</text>
+  <text x="86" y="228" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">• Server URL &amp; Tunnel visible</text>
+  <text x="86" y="246" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">• Auth: OAuth / None / Either</text>
+  <text x="86" y="264" fill="#171717" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">• Preferred: Mandatory OAuth</text>
+  <text x="86" y="302" fill="#854D0E" font-family="Consolas, monospace" font-size="10">INSTALL / OAUTH / VOICE PENDING</text>
+
+  <rect x="70" y="334" width="224" height="144" rx="8" fill="#FFFFFF" stroke="#525252" stroke-dasharray="5 3" />
+  <text x="86" y="358" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">Claude Free</text>
+  <text x="86" y="380" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">• Custom connector URL form verified</text>
+  <text x="86" y="398" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">• Remote MCP Server URL visible</text>
+  <text x="86" y="416" fill="#171717" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">• Preferred: Mandatory OAuth</text>
+  <text x="86" y="460" fill="#854D0E" font-family="Consolas, monospace" font-size="10">INSTALL / TOOL CALLS PENDING</text>
+
+  <!-- Zone 2: Encrypted Tunnel / Reverse Proxy -->
+  <rect x="352" y="156" width="212" height="322" rx="12" fill="#171717" stroke="#EAB308" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text x="370" y="184" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">TLS &amp; Tunnel Gate</text>
+  <text x="370" y="204" fill="#B8B8B8" font-family="Consolas, monospace" font-size="11">PROPOSED EDGE</text>
+  <line x1="370" y1="218" x2="546" y2="218" stroke="#303030" />
+  <text x="370" y="242" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Encrypted HTTPS tunnel</text>
+  <text x="370" y="260" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">  (for remote MCP only)</text>
+  <text x="370" y="284" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Never expose raw mock</text>
+  <text x="370" y="302" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">  or DB ports publicly</text>
+  <line x1="370" y1="320" x2="546" y2="320" stroke="#303030" />
+  <text x="370" y="344" fill="#FFFFFF" font-family="Consolas, monospace" font-size="11">Auth Separation:</text>
+  <text x="370" y="364" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">External MCP OAuth /</text>
+  <text x="370" y="382" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Bearer validated at</text>
+  <text x="370" y="400" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">MCP Adapter; distinct</text>
+  <text x="370" y="418" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">from internal X-API-Key</text>
+
+  <!-- Zone 3: Localhost Workstations / Target Docker Host -->
+  <rect x="604" y="122" width="624" height="390" rx="12" fill="#FFFFFF" stroke="#080808" stroke-width="2" />
+  <text x="624" y="148" fill="#080808" font-family="Consolas, monospace" font-size="12" font-weight="700">LOCAL HOST (127.0.0.1 LOOPBACK TODAY)  |  TARGET: DOCKER COMPOSE + HTTPS</text>
+
+  <!-- MCP Adapter -->
+  <rect x="624" y="168" width="268" height="106" rx="8" fill="#F2F2EF" stroke="#EAB308" stroke-width="1.5" stroke-dasharray="5 3" />
+  <text x="640" y="192" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">Universal MCP Adapter</text>
+  <text x="640" y="212" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Phase 48.2 In Progress (Codex Track)</text>
+  <text x="640" y="232" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Maps MCP tool calls -&gt; /api/requests</text>
+  <text x="640" y="250" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Holds scoped X-API-Key privately</text>
+
+  <!-- Python CLI -->
+  <rect x="624" y="290" width="268" height="96" rx="8" fill="#FFFFFF" stroke="#080808" stroke-width="1.5" />
+  <circle cx="642" cy="312" r="4.5" fill="#22C55E" />
+  <text x="654" y="316" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">Python CLI Agent (agent/)</text>
+  <text x="640" y="338" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Local terminal runner (Python 3.10+)</text>
+  <text x="640" y="356" fill="#525252" font-family="Consolas, monospace" font-size="10.5">agent/.env (git-ignored X-API-Key)</text>
+
+  <!-- React Frontend -->
+  <rect x="624" y="402" width="268" height="92" rx="8" fill="#FFFFFF" stroke="#080808" stroke-width="1.5" />
+  <circle cx="642" cy="424" r="4.5" fill="#22C55E" />
+  <text x="654" y="428" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">React Console (frontend/)</text>
+  <text x="640" y="448" fill="#525252" font-family="Consolas, monospace" font-size="11">http://localhost:5173 (Vite)</text>
+  <text x="640" y="466" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Static dist/ behind Nginx/Caddy in prod</text>
+
+  <!-- Gateways & DBs -->
+  <rect x="932" y="168" width="276" height="156" rx="8" fill="#080808" />
+  <circle cx="950" cy="190" r="4.5" fill="#22C55E" />
+  <text x="962" y="194" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">Dev Mock Gateway (ACTIVE)</text>
+  <text x="948" y="214" fill="#D9D9D6" font-family="Consolas, monospace" font-size="11">Fastify 5.12.8 · 127.0.0.1:8081</text>
+  <text x="948" y="234" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">SQLite (.local/mock.sqlite)</text>
+  <text x="948" y="254" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">CORS locked to localhost:5173</text>
+  <text x="948" y="294" fill="#EAB308" font-family="Consolas, monospace" font-size="10.5">EXCLUDED FROM PRODUCTION</text>
+
+  <rect x="932" y="340" width="276" height="154" rx="8" fill="#F2F2EF" stroke="#525252" stroke-width="1.5" stroke-dasharray="6 4" />
+  <circle cx="950" cy="362" r="4.5" fill="#B8B8B8" />
+  <text x="962" y="366" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">Target Backend (PROPOSED)</text>
+  <text x="948" y="388" fill="#525252" font-family="Consolas, monospace" font-size="11">Spring Boot · Java 21 · :8080</text>
+  <text x="948" y="408" fill="#525252" font-family="Consolas, monospace" font-size="11">PostgreSQL :5432 (agentshield_app)</text>
+  <text x="948" y="428" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Docker Compose (future packaging)</text>
+  <text x="948" y="468" fill="#525252" font-family="Consolas, monospace" font-size="10.5">BACKEND/ RESERVED (DEV 2)</text>
+
+  <!-- Bottom Cost & Security Summary -->
+  <rect x="52" y="536" width="1176" height="152" rx="10" fill="#171717" />
+  <text x="74" y="566" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">Deployment &amp; Expenditure Posture</text>
+  <text x="74" y="592" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">• Software Cost Target: ₹0 additional software or hosting expenditure using open-source tooling and existing ChatGPT Plus / Claude Free accounts.</text>
+  <text x="74" y="616" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">• No Domain Purchase Required: Local loopback for immediate submission; encrypted HTTPS tunnel when remote MCP connectors require a URL.</text>
+  <text x="74" y="640" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">• Live Isolation: Frontend VITE_API_MODE=live forbids silent fallback to port 8081; HTTPS reverse proxy (Nginx/Caddy) required beyond loopback.</text>
+  <text x="74" y="664" fill="#B8B8B8" font-family="Consolas, monospace" font-size="11">Note: Remote MCP install, OAuth exchange, tunnel eligibility, tool invocation, Live voice &amp; Spring Boot remain pending.</text>
+
+  <!-- Arrows -->
+  <line x1="312" y1="240" x2="352" y2="260" stroke="#525252" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#dep-muted)" />
+  <line x1="312" y1="404" x2="352" y2="368" stroke="#525252" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#dep-muted)" />
+  <line x1="564" y1="240" x2="624" y2="220" stroke="#525252" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#dep-muted)" />
+  <line x1="892" y1="220" x2="932" y2="220" stroke="#525252" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#dep-muted)" />
+  <line x1="892" y1="338" x2="932" y2="262" stroke="#080808" stroke-width="2" marker-end="url(#dep-arrow)" />
+  <line x1="892" y1="448" x2="932" y2="290" stroke="#080808" stroke-width="2" marker-end="url(#dep-arrow)" />
+</svg>

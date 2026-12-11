@@ -245,3 +245,77 @@ export const CANONICAL_ACTION_CATALOG: CanonicalActionSpec[] = [
     sampleParams: { settingKey: 'mfa.required', newValue: 'false' },
   },
 ];
+
+export type ControlledFileAction = 'FILE_READ' | 'FILE_UPDATE' | 'FILE_DELETE';
+export type ControlledFileResourceId = 'synthetic-file:report' | 'synthetic-file:archive';
+export type ControlledFileFixtureId = 'report' | 'archive';
+export type ControlledFileRequestStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'EXECUTING'
+  | 'EXECUTED'
+  | 'FAILED';
+export type ControlledFileExecutionStatus = 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'UNCERTAIN';
+export type ControlledFileReceiptOutcome = 'APPLIED' | 'NOT_APPLIED' | 'UNCERTAIN';
+
+export interface ControlledFileExecutionRecord {
+  executionId: string;
+  status: ControlledFileExecutionStatus;
+  receiptOutcome: ControlledFileReceiptOutcome | null;
+  beforeRevision: number | null;
+  afterRevision: number | null;
+  reasonCode: string | null;
+  claimExpiresAt: string;
+  claimedAt: string;
+  receiptCompletedAt: string | null;
+  reconciledAt: string | null;
+}
+
+export interface ControlledFileRequestRecord {
+  id: string;
+  agentId: string;
+  agentCode?: string | null;
+  agentName?: string | null;
+  sandboxInstanceId: string;
+  action: ControlledFileAction;
+  resourceId: ControlledFileResourceId;
+  fixtureId: ControlledFileFixtureId;
+  expectedRevision: number;
+  reason: string;
+  decision: 'HUMAN_APPROVAL';
+  status: ControlledFileRequestStatus;
+  canonicalHash: string;
+  approvedRequestHash: string | null;
+  reviewComment: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  expiresAt: string;
+  execution: ControlledFileExecutionRecord | null;
+}
+
+export interface ControlledFileRequestListResponse {
+  items: ControlledFileRequestRecord[];
+  total: number;
+}
+
+export interface ControlledFileFixtureState {
+  fixtureId: ControlledFileFixtureId;
+  resourceId: ControlledFileResourceId;
+  present: boolean;
+  currentRevision: number;
+  reserved: boolean;
+  reservedExecutionId: string | null;
+}
+
+export interface ControlledFileSandboxState {
+  sandboxInstanceId: string;
+  status: 'ACTIVE' | 'RETIRED';
+  workerConnected: boolean;
+  fixtures: ControlledFileFixtureState[];
+}
+
+export interface RetireSandboxRequest {
+  reason: string;
+}

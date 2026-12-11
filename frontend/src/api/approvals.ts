@@ -6,8 +6,7 @@ import type {
   RequestRecord,
 } from '../types/api';
 
-const UUID_V4_REGEX =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
+import { approvalResponse, listResponse, isRequest, UUID_V4_PATTERN } from './validation';
 
 export interface ListPendingRequestsParams {
   page?: number;
@@ -27,18 +26,20 @@ export async function listPendingRequests(
     query.search = params.search.trim().slice(0, 100);
   }
 
-  const response = await apiClient.get<RequestListResponse>('/requests/pending', {
+  const response = await apiClient.get('/requests/pending', {
     params: query,
     signal: params.signal,
   });
-  return response.data;
+  return listResponse(response.status === 200 ? response.data : null, isRequest);
 }
 
 export async function submitApprovalDecision(
-  requestId: string,
+  original: RequestRecord,
   payload: ApprovalDecisionRequest,
+  signal?: AbortSignal,
 ): Promise<RequestRecord> {
-  if (!UUID_V4_REGEX.test(requestId)) {
+  const requestId = original.id;
+  if (!UUID_V4_PATTERN.test(requestId)) {
     throw new ApiClientError({
       kind: 'validation',
       status: 400,
@@ -69,9 +70,10 @@ export async function submitApprovalDecision(
     comment: payload.comment,
   };
 
-  const response = await apiClient.post<RequestRecord>(
+  const response = await apiClient.post(
     `/approvals/${encodeURIComponent(requestId)}/decision`,
     body,
+    { signal },
   );
-  return response.data;
+  return approvalResponse(response.status === 200 ? response.data : null, original, payload.decision);
 }

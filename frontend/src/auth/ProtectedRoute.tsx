@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { ShieldOff } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { getDefaultRouteForRole, useAuth } from './AuthContext';
@@ -13,7 +13,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
-  const { isAuthenticated, user, hasRole, authNotice } = useAuth();
+  const { isAuthenticated, user, hasRole, authNotice, revision } = useAuth();
   const location = useLocation();
 
   if (!isAuthenticated || !user) {
@@ -68,5 +68,5 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
     );
   }
 
-  return <>{children}</>;
+  return <Fragment key={`${revision}:${location.key}`}>{children}</Fragment>;
 }

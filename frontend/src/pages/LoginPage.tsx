@@ -9,7 +9,9 @@ import {
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { ObsoleteRequest } from '../api/client';
+import { useViewLifetime } from '../auth/useViewLifetime';
 import { normalizeApiError, type NormalizedApiError } from '../api/errors';
 import { runtimeConfig } from '../api/config';
 import {
@@ -30,7 +32,7 @@ interface LoginLocationState {
 
 export function LoginPage() {
   const location = useLocation();
-  const navigate = useNavigate();
+  const captureView = useViewLifetime();
   const { isAuthenticated, user, login, authNotice, clearAuthNotice } = useAuth();
   const state = (location.state as LoginLocationState | null) ?? null;
 
@@ -83,19 +85,14 @@ export function LoginPage() {
 
     setValidationError(null);
     setLoading(true);
+    const { signal } = captureView();
 
     try {
-      const authenticatedUser = await login(email, password);
-      const requestedFrom = state?.from;
-      const target =
-        requestedFrom && canRoleAccessPath(authenticatedUser.role, requestedFrom)
-          ? requestedFrom
-          : getDefaultRouteForRole(authenticatedUser.role);
-      navigate(target, { replace: true });
+      await login(email, password, signal);
     } catch (err) {
-      setApiError(normalizeApiError(err));
+      if (!signal.aborted && !(err instanceof ObsoleteRequest)) setApiError(normalizeApiError(err));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 

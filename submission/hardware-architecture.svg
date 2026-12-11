@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 740" width="1280" height="740" role="img" aria-labelledby="hw-title hw-desc">
+  <title id="hw-title">AgentShield ESP32 and MQTT Physical Appliance Governance Architecture</title>
+  <desc id="hw-desc">Proposed physical appliance governance architecture using ESP32 and MQTT for lighting control, restricted appliance approval, blocked safety-override attempts, and independent offline fire safety.</desc>
+  <defs>
+    <marker id="hw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#171717" />
+    </marker>
+    <marker id="hw-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+    </marker>
+    <marker id="hw-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D" />
+    </marker>
+    <marker id="hw-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#854D0E" />
+    </marker>
+  </defs>
+
+  <rect width="1280" height="740" fill="#F2F2EF" />
+  <rect x="24" y="24" width="1232" height="692" rx="14" fill="#FFFFFF" stroke="#D9D9D6" stroke-width="1.5" />
+
+  <rect x="24" y="24" width="1232" height="70" rx="14" fill="#080808" />
+  <rect x="24" y="80" width="1232" height="14" fill="#080808" />
+  <text x="52" y="56" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700">AgentShield — Proposed Physical Appliance Governance (ESP32 + MQTT)</text>
+  <text x="52" y="78" fill="#B8B8B8" font-family="Consolas, monospace" font-size="12">PROPOSED HARDWARE EXTENSION  |  INDEPENDENT OFFLINE FIRE SAFETY (PROPOSED DESIGN REQUIREMENT)</text>
+
+  <!-- Left: AI Request Sources -->
+  <rect x="52" y="124" width="260" height="286" rx="10" fill="#F2F2EF" stroke="#525252" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text x="70" y="150" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">AI Proposal Origin</text>
+  <text x="70" y="172" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">ChatGPT / Claude / Python Agent</text>
+  <line x1="70" y1="186" x2="294" y2="186" stroke="#D9D9D6" />
+  <text x="70" y="210" fill="#15803D" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Scenario A (ALLOW):</text>
+  <text x="70" y="228" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Toggle authorized room lighting</text>
+
+  <text x="70" y="264" fill="#854D0E" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Scenario B (HUMAN_APPROVAL):</text>
+  <text x="70" y="282" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Operate restricted high-load appliance</text>
+
+  <text x="70" y="318" fill="#B91C1C" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Scenario C (MANDATORY BLOCK):</text>
+  <text x="70" y="336" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Attempt to silence/disable fire alarm</text>
+  <text x="70" y="354" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">or safety interlock</text>
+  <text x="70" y="392" fill="#525252" font-family="Consolas, monospace" font-size="10.5">PROPOSED EXTENSION</text>
+
+  <!-- Center: Governance Gateway + MQTT Broker -->
+  <rect x="358" y="124" width="330" height="286" rx="10" fill="#080808" />
+  <text x="378" y="152" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">AgentShield Gateway &amp; MQTT</text>
+  <text x="378" y="176" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">1. Evaluates identity, permission &amp; policy</text>
+  <text x="378" y="196" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">2. Enforces human approval + 15m expiry</text>
+  <text x="378" y="216" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">3. Blocks any safety-disable proposal</text>
+  <line x1="378" y1="234" x2="668" y2="234" stroke="#303030" />
+  <text x="378" y="258" fill="#EAB308" font-family="Consolas, monospace" font-size="12" font-weight="700">Signed MQTT Broker (PROPOSED)</text>
+  <text x="378" y="280" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Only Trusted Gateway publishes commands</text>
+  <text x="378" y="298" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Signed payload + timestamp + nonce</text>
+  <text x="378" y="316" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">  prevents replay on ESP32 node</text>
+  <text x="378" y="346" fill="#B8B8B8" font-family="Consolas, monospace" font-size="11">AI agents NEVER get MQTT credentials</text>
+
+  <!-- Right: ESP32 Controller & Appliances -->
+  <rect x="734" y="124" width="494" height="286" rx="10" fill="#FFFFFF" stroke="#525252" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text x="754" y="150" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">ESP32 Edge Node &amp; Relay Outputs (PROPOSED)</text>
+  <text x="754" y="172" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Verifies gateway signature &amp; sequence before actuating relays</text>
+
+  <rect x="754" y="192" width="220" height="86" rx="8" fill="#F0FDF4" stroke="#22C55E" />
+  <text x="768" y="214" fill="#15803D" font-family="Consolas, monospace" font-size="12" font-weight="700">RELAY 1: LIGHTING</text>
+  <text x="768" y="234" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Authorized low-risk control</text>
+  <text x="768" y="252" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">Executes after ALLOW</text>
+
+  <rect x="988" y="192" width="220" height="86" rx="8" fill="#FEFCE8" stroke="#EAB308" />
+  <text x="1002" y="214" fill="#854D0E" font-family="Consolas, monospace" font-size="12" font-weight="700">RELAY 2: RESTRICTED</text>
+  <text x="1002" y="234" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">High-power appliance load</text>
+  <text x="1002" y="252" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11">Requires HUMAN_APPROVAL</text>
+
+  <rect x="754" y="294" width="454" height="96" rx="8" fill="#FEF2F2" stroke="#EF4444" stroke-width="1.5" />
+  <text x="770" y="318" fill="#B91C1C" font-family="Consolas, monospace" font-size="12" font-weight="700">NO AI PATH TO SAFETY INTERLOCK (BLOCKED AT GATEWAY)</text>
+  <text x="770" y="340" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Software requests attempting to disable safety limits or alarms are blocked</text>
+  <text x="770" y="358" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">by mandatory policy and have zero actuator wiring on the ESP32 safety channel.</text>
+
+  <!-- Bottom Proposed Independent Fire Safety Design Requirement -->
+  <rect x="52" y="440" width="1176" height="248" rx="12" fill="#171717" stroke="#EF4444" stroke-width="2" stroke-dasharray="6 4" />
+  <text x="76" y="472" fill="#EF4444" font-family="Consolas, monospace" font-size="13" font-weight="700">PROPOSED DESIGN REQUIREMENT: INDEPENDENT OFFLINE FIRE SAFETY (NOT YET IMPLEMENTED)</text>
+  <text x="76" y="498" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700">Planned Autonomous Fire &amp; Smoke Safety Circuit (Zero AI / Internet Dependency)</text>
+
+  <rect x="76" y="520" width="340" height="140" rx="8" fill="#080808" stroke="#303030" />
+  <text x="94" y="546" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Local Sensors (Smoke / Flame / Temp)</text>
+  <text x="94" y="570" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Planned direct wiring to local safety logic.</text>
+  <text x="94" y="592" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Designed to run if Wi-Fi, MQTT, backend,</text>
+  <text x="94" y="612" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">or cloud LLMs are completely offline.</text>
+
+  <rect x="466" y="520" width="340" height="140" rx="8" fill="#080808" stroke="#303030" />
+  <text x="484" y="546" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Hardware Cutoff &amp; Buzzer Interlock</text>
+  <text x="484" y="570" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Designed to trip appliance power locally</text>
+  <text x="484" y="592" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">and trigger audible/visual alarm offline.</text>
+  <text x="484" y="612" fill="#EF4444" font-family="Consolas, monospace" font-size="11">Design requirement: unbypassable by AI.</text>
+
+  <rect x="856" y="520" width="344" height="140" rx="8" fill="#080808" stroke="#303030" />
+  <text x="874" y="546" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Read-Only Telemetry &amp; Audit (Target)</text>
+  <text x="874" y="570" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Optional one-way alert status published to</text>
+  <text x="874" y="592" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">AgentShield dashboard &amp; audit log when online.</text>
+  <text x="874" y="612" fill="#B8B8B8" font-family="Consolas, monospace" font-size="11">Proposed hardware allowance: ₹1,200–2,500</text>
+
+  <!-- Arrows -->
+  <line x1="312" y1="260" x2="358" y2="260" stroke="#171717" stroke-width="2" marker-end="url(#hw-arrow)" />
+  <line x1="688" y1="234" x2="754" y2="234" stroke="#15803D" stroke-width="2" marker-end="url(#hw-green)" />
+  <path d="M 688 264 L 712 264 L 712 182 L 1098 182 L 1098 192" fill="none" stroke="#854D0E" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#hw-amber)" />
+  <line x1="416" y1="590" x2="466" y2="590" stroke="#B91C1C" stroke-width="2" marker-end="url(#hw-red)" />
+  <line x1="806" y1="590" x2="856" y2="590" stroke="#B91C1C" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#hw-red)" />
+</svg>

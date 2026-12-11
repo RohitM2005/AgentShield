@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useViewLifetime } from '../../auth/useViewLifetime';
 import { listPendingRequests, submitApprovalDecision } from '../../api/approvals';
 import { normalizeApiError, type NormalizedApiError } from '../../api/errors';
 import { RequestDetailDrawer } from '../../components/requests/RequestDetailDrawer';
@@ -24,6 +25,7 @@ import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { useToast } from '../../components/ui/Toast';
+import { ControlledFileApprovalsPanel } from '../../components/approvals/ControlledFileApprovalsPanel';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
 import type { ApprovalAction, RequestRecord } from '../../types/api';
 import { formatUtcTimestamp, getRemainingDeadlineInfo } from '../../utils/format';
@@ -37,6 +39,8 @@ interface DecisionTarget {
 export function ApprovalsPage() {
   const { pushToast } = useToast();
   const location = useLocation();
+  const captureView = useViewLifetime();
+  const [queueTab, setQueueTab] = useState<'canonical' | 'controlled-files'>('canonical');
 
   const [pendingRequests, setPendingRequests] = useState<RequestRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -160,6 +164,7 @@ export function ApprovalsPage() {
   async function handleSubmitDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!decisionTarget || submitting || staleDecisionBlocked) return;
+    const view = captureView();
 
     const { request, action } = decisionTarget;
     const deadlineInfo = getRemainingDeadlineInfo(request.expiresAt, Date.now());
@@ -180,10 +185,11 @@ export function ApprovalsPage() {
     setSubmitting(true);
 
     try {
-      const updated = await submitApprovalDecision(request.id, {
+      const updated = await submitApprovalDecision(request, {
         decision: action,
         comment,
-      });
+      }, view.signal);
+      if (!view.isCurrent()) return;
 
       setDecisionTarget(null);
       setComment('');
@@ -193,7 +199,7 @@ export function ApprovalsPage() {
         setSelectedRequest(null);
       }
 
-      if (updated.status === 'APPROVED') {
+      if (action === 'APPROVE') {
         pushToast({
           tone: 'success',
           title: `Request approved (${updated.status})`,
@@ -208,22 +214,26 @@ export function ApprovalsPage() {
         });
       }
 
-      void fetchPending();
+      void fetchPending(view.signal);
     } catch (err) {
+      if (!view.isCurrent()) return;
       const normalized = normalizeApiError(err);
-      setDecisionError(normalized);
+      setDecisionError(normalized.kind === 'server' || normalized.isNetworkError ? {
+        ...normalized, message: 'The decision could not be verified. Refresh and reconcile the request before acting again.',
+      } : normalized);
 
       if (
         normalized.status === 404 ||
         normalized.status === 409 ||
         normalized.status === 410 ||
-        normalized.isNetworkError
+        normalized.isNetworkError || normalized.kind === 'server'
       ) {
         setStaleDecisionBlocked(true);
-        void fetchPending();
+        setSelectedRequest(null);
+        void fetchPending(view.signal);
       }
     } finally {
-      setSubmitting(false);
+      if (view.isCurrent()) setSubmitting(false);
     }
   }
 
@@ -363,18 +373,54 @@ export function ApprovalsPage() {
         actions={
           <>
             <EnvironmentBadge />
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void fetchPending()}
-              disabled={loading || submitting}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Refresh
-            </Button>
+            {queueTab === 'canonical' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void fetchPending()}
+                disabled={loading || submitting}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                Refresh
+              </Button>
+            )}
           </>
         }
       />
+
+      <div className="mb-6 flex flex-wrap gap-2 border-b border-[#D9D9D6] pb-3" role="tablist" aria-label="Approval queues">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={queueTab === 'canonical'}
+          onClick={() => setQueueTab('canonical')}
+          className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            queueTab === 'canonical'
+              ? 'bg-[#080808] text-[#FFFFFF]'
+              : 'border border-[#D9D9D6] bg-[#FFFFFF] text-[#303030] hover:bg-[#F2F2EF]'
+          }`}
+        >
+          Canonical Action Approvals
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={queueTab === 'controlled-files'}
+          onClick={() => setQueueTab('controlled-files')}
+          className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            queueTab === 'controlled-files'
+              ? 'bg-[#080808] text-[#FFFFFF]'
+              : 'border border-[#D9D9D6] bg-[#FFFFFF] text-[#303030] hover:bg-[#F2F2EF]'
+          }`}
+        >
+          Controlled File Approvals
+        </button>
+      </div>
+
+      {queueTab === 'controlled-files' ? (
+        <ControlledFileApprovalsPanel />
+      ) : (
+        <>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <MetricCard
@@ -676,6 +722,8 @@ export function ApprovalsPage() {
           </form>
         )}
       </Modal>
+        </>
+      )}
     </DashboardLayout>
   );
 }

@@ -1,5 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useDialogFocus } from './useDialogFocus';
 
 interface ModalProps {
   open: boolean;
@@ -11,35 +13,33 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, description, children, footer }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  const id = useId();
+  const overlay = useDialogFocus(open, onClose);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
+      ref={overlay}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#080808]/65 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={id}
+      aria-describedby={description ? id + '-description' : undefined}
       onClick={onClose}
     >
       <div
+        data-dialog-panel
+        tabIndex={-1}
         className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#D9D9D6] bg-[#FFFFFF] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#D9D9D6] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
-            <h2 id="modal-title" className="font-display text-base font-semibold text-[#080808] sm:text-lg">
+            <h2 id={id} className="font-display text-base font-semibold text-[#080808] sm:text-lg">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-xs text-[#525252]">{description}</p>}
+            {description && <p id={id + '-description'} className="mt-0.5 text-xs text-[#525252]">{description}</p>}
           </div>
           <button
             type="button"
@@ -59,6 +59,7 @@ export function Modal({ open, onClose, title, description, children, footer }: M
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

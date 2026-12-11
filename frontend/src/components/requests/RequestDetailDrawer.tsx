@@ -1,4 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import type { RequestRecord } from '../../types/api';
 import { formatUtcTimestamp } from '../../utils/format';
@@ -6,6 +8,9 @@ import { DecisionBadge, StatusBadge } from '../ui/Badge';
 import { JsonViewer } from '../ui/JsonViewer';
 import { LifecycleStepper } from '../ui/LifecycleStepper';
 import { RiskScoreCell } from './RiskScoreCell';
+import { useAuth } from '../../auth/AuthContext';
+import { UUID_V4_PATTERN } from '../../api/validation';
+import { useDialogFocus } from '../ui/useDialogFocus';
 
 interface RequestDetailDrawerProps {
   request: RequestRecord | null;
@@ -22,26 +27,24 @@ export function RequestDetailDrawer({
   deadlineBadge,
   footer,
 }: RequestDetailDrawerProps) {
-  useEffect(() => {
-    if (!request) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [request, onClose]);
+  const id = useId();
+  const overlay = useDialogFocus(Boolean(request), onClose);
+  const { user } = useAuth();
 
   if (!request) return null;
 
-  return (
+  return createPortal(
     <div
+      ref={overlay}
       className="fixed inset-0 z-50 flex justify-end bg-[#080808]/60"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="request-drawer-title"
+      aria-labelledby={id}
       onClick={onClose}
     >
       <aside
+        data-dialog-panel
+        tabIndex={-1}
         className="flex h-full w-full max-w-xl flex-col border-l border-[#D9D9D6] bg-[#FFFFFF] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -51,7 +54,7 @@ export function RequestDetailDrawer({
               REQUEST RECORD DETAILS
             </p>
             <h2
-              id="request-drawer-title"
+              id={id}
               className="mt-0.5 font-mono text-sm font-semibold text-[#080808] break-all"
             >
               {request.id}
@@ -77,9 +80,13 @@ export function RequestDetailDrawer({
 
           <div className="rounded-xl border border-[#D9D9D6] bg-[#F2F2EF] p-4">
             <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[#525252]">
-              Lifecycle Progression
+              Inferred lifecycle
             </p>
-            <LifecycleStepper status={request.status} />
+            <LifecycleStepper decision={request.decision} status={request.status} />
+            {user?.role === 'ADMIN' && UUID_V4_PATTERN.test(request.id) && (
+              <Link className="mt-3 inline-block text-xs font-medium underline"
+                to={`/app/audit?requestId=${encodeURIComponent(request.id)}`}>View correlated audit events</Link>
+            )}
           </div>
 
           <dl className="grid grid-cols-1 gap-3 rounded-xl border border-[#D9D9D6] bg-[#FFFFFF] p-4 text-xs sm:grid-cols-2">
@@ -166,6 +173,7 @@ export function RequestDetailDrawer({
           </div>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Eye, FilterX, Lock, RefreshCw, X } from 'lucide-react';
 import { listAuditEvents, UUID_V4_PATTERN } from '../../api/audit';
 import { normalizeApiError, type NormalizedApiError } from '../../api/errors';
@@ -14,6 +16,7 @@ import { DashboardLayout } from '../../layouts/DashboardLayout';
 import type { AuditEvent } from '../../types/api';
 import { formatUtcTimestamp } from '../../utils/format';
 import { useDebouncedValue } from '../../utils/useDebouncedValue';
+import { useDialogFocus } from '../../components/ui/useDialogFocus';
 
 const COMMON_EVENT_TYPES = [
   'AUTH_LOGIN_SUCCESS',
@@ -32,13 +35,15 @@ const COMMON_EVENT_TYPES = [
 ];
 
 export function AuditPage() {
+  const [query] = useSearchParams();
+  const linkedRequest = query.get('requestId') ?? '';
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
 
   const [searchInput, setSearchInput] = useState('');
-  const [requestIdInput, setRequestIdInput] = useState('');
+  const [requestIdInput, setRequestIdInput] = useState(() => UUID_V4_PATTERN.test(linkedRequest) ? linkedRequest : '');
   const [eventTypeInput, setEventTypeInput] = useState('');
 
   const debouncedSearch = useDebouncedValue(searchInput, 300);
@@ -48,6 +53,8 @@ export function AuditPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<NormalizedApiError | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null);
+  const drawerId = useId();
+  const overlay = useDialogFocus(Boolean(selectedEvent), () => setSelectedEvent(null));
 
   const requestSeqRef = useRef(0);
 
@@ -96,15 +103,6 @@ export function AuditPage() {
     void fetchAudit(controller.signal);
     return () => controller.abort();
   }, [fetchAudit]);
-
-  useEffect(() => {
-    if (!selectedEvent) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedEvent(null);
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [selectedEvent]);
 
   const hasActiveFilters = Boolean(
     searchInput.trim() || requestIdInput.trim() || eventTypeInput.trim(),
@@ -338,15 +336,18 @@ export function AuditPage() {
       ) : null}
 
       {/* Audit Event Detail Drawer */}
-      {selectedEvent && (
+      {selectedEvent && createPortal(
         <div
+          ref={overlay}
           className="fixed inset-0 z-50 flex justify-end bg-[#080808]/60"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="audit-drawer-title"
+          aria-labelledby={drawerId}
           onClick={() => setSelectedEvent(null)}
         >
           <aside
+            data-dialog-panel
+            tabIndex={-1}
             className="flex h-full w-full max-w-xl flex-col border-l border-[#D9D9D6] bg-[#FFFFFF] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -356,7 +357,7 @@ export function AuditPage() {
                   AUDIT EVENT RECORD (READ-ONLY)
                 </p>
                 <h2
-                  id="audit-drawer-title"
+                  id={drawerId}
                   className="mt-0.5 font-mono text-sm font-semibold text-[#080808] break-all"
                 >
                   {selectedEvent.id}
@@ -409,7 +410,8 @@ export function AuditPage() {
               </div>
             </div>
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </DashboardLayout>
   );

@@ -139,7 +139,7 @@ export function DesignPreviewPage() {
             <BadgePreviewRow />
             <div className="border-t border-[#D9D9D6] pt-4">
               <p className="mb-2 font-mono text-[11px] uppercase text-[#525252]">Lifecycle Stepper</p>
-              <LifecycleStepper status="PENDING" />
+              <LifecycleStepper decision="HUMAN_APPROVAL" status="PENDING" />
             </div>
             <div className="flex flex-wrap gap-2 border-t border-[#D9D9D6] pt-4">
               <Button size="sm" onClick={() => setConfirmOpen(true)}>

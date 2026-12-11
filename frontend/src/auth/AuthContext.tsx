@@ -8,21 +8,22 @@ import {
   type ReactNode,
 } from 'react';
 import { loginWithCredentials } from '../api/auth';
-import { registerTokenProvider, registerUnauthorizedHandler } from '../api/client';
-import { ApiClientError } from '../api/errors';
+import { ObsoleteRequest, registerUnauthorizedHandler } from '../api/client';
+import { sessionBoundary } from './session';
 import type { AuthenticatedUser, UserRole } from '../types/api';
 
 interface AuthSession {
   token: string | null;
   expiresAt: string | null;
   user: AuthenticatedUser | null;
+  revision: number;
 }
 
 interface AuthContextValue extends AuthSession {
   isAuthenticated: boolean;
   authNotice: string | null;
   hasRole: (allowedRoles: UserRole[]) => boolean;
-  login: (email: string, password: string) => Promise<AuthenticatedUser>;
+  login: (email: string, password: string, signal?: AbortSignal) => Promise<void>;
   logout: (notice?: string) => void;
   clearAuthNotice: () => void;
 }
@@ -31,6 +32,7 @@ const EMPTY_SESSION: AuthSession = {
   token: null,
   expiresAt: null,
   user: null,
+  revision: 0,
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -60,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const logout = useCallback((notice?: string) => {
+    sessionBoundary.rotate();
     setSession(EMPTY_SESSION);
     setAuthNotice(notice ?? null);
   }, []);
@@ -69,51 +72,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    registerTokenProvider(() => {
-      if (!session.token || !isFutureTimestamp(session.expiresAt)) {
-        return null;
-      }
-      return session.token;
-    });
-    return () => registerTokenProvider(() => null);
-  }, [session.token, session.expiresAt]);
-
-  useEffect(() => {
     registerUnauthorizedHandler((reason) => {
       logout(reason ?? 'Your session has expired. Please sign in again.');
     });
-    return () => registerUnauthorizedHandler(null);
+    return () => {
+      registerUnauthorizedHandler(null);
+      sessionBoundary.rotate();
+    };
   }, [logout]);
 
   // Automatic client-side expiry cleanup timer matching server expiresAt.
   useEffect(() => {
     if (!session.token || !session.expiresAt) return;
+    const generation = sessionBoundary.generation;
     const msRemaining = Date.parse(session.expiresAt) - Date.now();
     if (Number.isNaN(msRemaining) || msRemaining <= 0) {
       logout('Your session has expired. Please sign in again.');
       return;
     }
 
-    const timerId = window.setTimeout(() => {
-      logout('Your session expired. Please sign in again.');
-    }, msRemaining);
-
+    let timerId: number;
+    const check = () => {
+      if (generation !== sessionBoundary.generation) return;
+      const remaining = Date.parse(session.expiresAt ?? '') - Date.now();
+      if (remaining <= 0) logout('Your session expired. Please sign in again.');
+      else timerId = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+    };
+    check();
     return () => window.clearTimeout(timerId);
-  }, [session.token, session.expiresAt, logout]);
+  }, [session.token, session.expiresAt, session.revision, logout]);
 
-  const login = useCallback(async (email: string, password: string): Promise<AuthenticatedUser> => {
-    const result = await loginWithCredentials({ email, password });
-    if (!isFutureTimestamp(result.expiresAt)) {
-      throw new ApiClientError({
-        kind: 'unauthorized',
-        status: 401,
-        code: 'EXPIRED_TOKEN',
-        message: 'Server returned an already-expired session timestamp.',
-        requestId: null,
-        isNetworkError: false,
-        isAuthError: true,
-        isForbiddenError: false,
-      });
+  const login = useCallback(async (email: string, password: string, signal?: AbortSignal) => {
+    const generation = sessionBoundary.rotate();
+    setSession(EMPTY_SESSION);
+    const result = await loginWithCredentials({ email, password }, signal);
+    if (signal?.aborted || !sessionBoundary.activate(generation, result.token, result.expiresAt)) {
+      throw new ObsoleteRequest();
     }
 
     setAuthNotice(null);
@@ -121,8 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token: result.token,
       expiresAt: result.expiresAt,
       user: result.user,
+      revision: sessionBoundary.revision,
     });
-    return result.user;
   }, []);
 
   const hasRole = useCallback(

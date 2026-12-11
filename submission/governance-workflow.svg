@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">AgentShield Governance and Human Approval Workflow</title>
+  <desc id="wf-desc">Step-by-step decision engine order, SHA-256 request binding, human approval with 15-minute expiry, atomic EXECUTING claim, and append-only audit trail.</desc>
+  <defs>
+    <marker id="wf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#171717" />
+    </marker>
+    <marker id="wf-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D" />
+    </marker>
+    <marker id="wf-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+    </marker>
+    <marker id="wf-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#854D0E" />
+    </marker>
+  </defs>
+
+  <rect width="1280" height="760" fill="#F2F2EF" />
+  <rect x="24" y="24" width="1232" height="712" rx="14" fill="#FFFFFF" stroke="#D9D9D6" stroke-width="1.5" />
+
+  <rect x="24" y="24" width="1232" height="70" rx="14" fill="#080808" />
+  <rect x="24" y="80" width="1232" height="14" fill="#080808" />
+  <text x="52" y="56" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700">AgentShield — 8-Step Governance &amp; Human Approval Workflow</text>
+  <text x="52" y="78" fill="#B8B8B8" font-family="Consolas, monospace" font-size="12">IMPLEMENTED IN FASTIFY MOCK &amp; PYTHON CLI (TARGET: SPRING BOOT + POSTGRESQL)</text>
+
+  <!-- Step 1: Proposal -->
+  <rect x="52" y="122" width="232" height="140" rx="10" fill="#FFFFFF" stroke="#080808" stroke-width="1.8" />
+  <text x="70" y="148" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">1. Proposal Received</text>
+  <text x="70" y="168" fill="#525252" font-family="Consolas, monospace" font-size="11">POST /api/requests</text>
+  <text x="70" y="190" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Authenticate X-API-Key (401)</text>
+  <text x="70" y="208" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Reject spoofed fields (400)</text>
+  <text x="70" y="226" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Compute canonical SHA-256</text>
+  <text x="70" y="244" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">  of (agent, action, resource, params)</text>
+
+  <!-- Step 2: Early Gates & Decision Order -->
+  <rect x="330" y="122" width="320" height="236" rx="10" fill="#F2F2EF" stroke="#080808" stroke-width="1.8" />
+  <text x="348" y="148" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">2. Deterministic Decision Order</text>
+  <text x="348" y="172" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">1. Agent ACTIVE? If DISABLED -&gt; BLOCK</text>
+  <text x="348" y="194" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">2. Permission row exists? No -&gt; BLOCK</text>
+  <text x="348" y="216" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">3. BLOCK policy matches? Yes -&gt; BLOCK</text>
+  <text x="348" y="234" fill="#525252" font-family="Consolas, monospace" font-size="10.5">   (Early denials may return riskScore: null)</text>
+  <line x1="348" y1="246" x2="632" y2="246" stroke="#D9D9D6" />
+  <text x="348" y="266" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">4. Compute server risk (0–100) from DB</text>
+  <text x="348" y="288" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">5. REQUIRE_APPROVAL -&gt; HUMAN_APPROVAL</text>
+  <text x="348" y="310" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">6. 0–29 Low -&gt; ALLOW</text>
+  <text x="348" y="332" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">7. 30–69 Med -&gt; ALLOW_WITH_LOG / APPROVAL</text>
+  <text x="348" y="350" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">8. 70–100 High -&gt; HUMAN_APPROVAL (or BLOCK)</text>
+
+  <!-- Branch A: BLOCK -->
+  <rect x="708" y="122" width="520" height="84" rx="10" fill="#FEF2F2" stroke="#EF4444" stroke-width="1.6" />
+  <text x="726" y="148" fill="#B91C1C" font-family="Consolas, monospace" font-size="13" font-weight="700">DECISION: BLOCK  -&gt;  STATUS: BLOCKED</text>
+  <text x="726" y="170" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Example: CHANGE_SECURITY_SETTING / security-config (mandatory BLOCK; riskScore: null).</text>
+  <text x="726" y="190" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Refused immediately. Execution blocked. Recorded in append-only audit log.</text>
+
+  <!-- Branch B: ALLOW -->
+  <rect x="708" y="224" width="520" height="92" rx="10" fill="#F0FDF4" stroke="#22C55E" stroke-width="1.6" />
+  <text x="726" y="250" fill="#15803D" font-family="Consolas, monospace" font-size="13" font-weight="700">DECISION: ALLOW  -&gt;  STATUS: ALLOWED</text>
+  <text x="726" y="272" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Examples: READ_CUSTOMERS (65), UPDATE_REPORT (35), DRAFT_EMAIL (5).</text>
+  <text x="726" y="292" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">Proceeds directly to owning-agent execution call (POST /api/executions with requestId only).</text>
+
+  <!-- Branch C: HUMAN_APPROVAL -->
+  <rect x="708" y="334" width="520" height="176" rx="10" fill="#FEFCE8" stroke="#EAB308" stroke-width="1.8" />
+  <text x="726" y="360" fill="#854D0E" font-family="Consolas, monospace" font-size="13" font-weight="700">DECISION: HUMAN_APPROVAL  -&gt;  STATUS: PENDING (15m Expiry)</text>
+  <text x="726" y="382" fill="#080808" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">Examples: SEND_BULK_EMAIL (75) and DELETE_FILE (90).</text>
+  <text x="726" y="402" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• Python polls GET /api/requests/{id}/status (120s local wait; independent of 15m server expiry).</text>
+  <text x="726" y="420" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11.5">• ADMIN or APPROVER reviews in Approval Center (POST /api/approvals/{requestId}/decision).</text>
+  <rect x="726" y="438" width="152" height="54" rx="6" fill="#FFFFFF" stroke="#22C55E" />
+  <text x="738" y="460" fill="#15803D" font-family="Consolas, monospace" font-size="12" font-weight="700">APPROVE -&gt; APPROVED</text>
+  <text x="738" y="478" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5">Eligible for execution</text>
+
+  <rect x="892" y="438" width="152" height="54" rx="6" fill="#FFFFFF" stroke="#EF4444" />
+  <text x="904" y="460" fill="#B91C1C" font-family="Consolas, monospace" font-size="12" font-weight="700">REJECT -&gt; REJECTED</text>
+  <text x="904" y="478" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5">Execution refused (409)</text>
+
+  <rect x="1058" y="438" width="152" height="54" rx="6" fill="#FFFFFF" stroke="#EAB308" />
+  <text x="1070" y="460" fill="#854D0E" font-family="Consolas, monospace" font-size="12" font-weight="700">TIMEOUT -&gt; EXPIRED</text>
+  <text x="1070" y="478" fill="#525252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5">Refused (HTTP 410)</text>
+
+  <!-- Step 3: Trusted Execution Gateway -->
+  <rect x="52" y="544" width="1176" height="164" rx="10" fill="#080808" />
+  <text x="74" y="574" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">3. Trusted Execution Gateway (POST /api/executions — requestId ONLY)</text>
+  <text x="74" y="598" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">1. Verify owning X-API-Key (403 foreign agent) · Re-verify current agent status, permissions, mandatory policies, SHA-256 hash &amp; expiry (410).</text>
+  <text x="74" y="620" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">2. Atomic database state transition: ALLOWED / APPROVED -&gt; EXECUTING (stops concurrent replay with HTTP 409 Conflict).</text>
+  <text x="74" y="642" fill="#D9D9D6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">3. Execute stored synthetic tool once (no replacement parameters accepted) -&gt; EXECUTED or terminal FAILED (no silent retry).</text>
+  <text x="74" y="676" fill="#22C55E" font-family="Consolas, monospace" font-size="11.5">APPEND-ONLY AUDIT TRAIL: Every proposal, denial, approval, rejection, expiry, execution, and failure writes a redacted audit_logs row.</text>
+
+  <!-- Arrows -->
+  <line x1="284" y1="192" x2="330" y2="192" stroke="#080808" stroke-width="2" marker-end="url(#wf-arrow)" />
+  <line x1="650" y1="164" x2="708" y2="164" stroke="#B91C1C" stroke-width="2" marker-end="url(#wf-red)" />
+  <line x1="650" y1="270" x2="708" y2="270" stroke="#15803D" stroke-width="2" marker-end="url(#wf-green)" />
+  <line x1="650" y1="350" x2="708" y2="390" stroke="#854D0E" stroke-width="2" marker-end="url(#wf-amber)" />
+  <path d="M 1228 270 L 1244 270 L 1244 526 L 802 526 L 802 544" fill="none" stroke="#15803D" stroke-width="2" marker-end="url(#wf-green)" />
+  <line x1="802" y1="492" x2="802" y2="544" stroke="#15803D" stroke-width="2" marker-end="url(#wf-green)" />
+</svg>
