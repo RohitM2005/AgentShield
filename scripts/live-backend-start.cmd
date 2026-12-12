@@ -1,6 +1,7 @@
 @echo off
 setlocal
 for %%I in ("%~dp0..") do set "ROOT_DIR=%%~fI"
+if not defined AGENTSHIELD_BACKEND_DIR if exist "%ROOT_DIR%\backend\mvnw.cmd" set "AGENTSHIELD_BACKEND_DIR=%ROOT_DIR%\backend"
 if "%AGENTSHIELD_BACKEND_DIR%"=="" set "AGENTSHIELD_BACKEND_DIR=%ROOT_DIR%\..\AgentShield-Backend-Review\backend"
 set "JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
 set "PATH=%JAVA_HOME%\bin;%PATH%"

@@ -11,7 +11,6 @@ export function VortexPreviewCard() {
             GATEWAY TOPOLOGY
           </span>
         </div>
-        <span className="font-mono text-[11px] text-[#737373]">MVP SPEC v0.2.1</span>
       </div>
 
       <div className="my-4 flex items-center justify-center py-2">
@@ -52,15 +51,10 @@ export function VortexPreviewCard() {
             Fail-Closed · SHA-256 Bound
           </p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#303030] bg-[#080808] px-2.5 py-0.5 font-mono text-[10px] text-[#B8B8B8]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
-          SPEC READY
-        </span>
       </div>
 
       <p className="text-xs leading-relaxed text-[#B8B8B8]">
-        Illustrative architectural preview. Runtime telemetry activates once Phase 02 mock server or
-        Spring Boot backend connects.
+        Architectural illustration of the gateway that evaluates requests and records outcomes.
       </p>
     </div>
   );

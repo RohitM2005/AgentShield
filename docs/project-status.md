@@ -1,5 +1,15 @@
 # Project status
 
+## 12 December 2026 — Phase 50 unified release
+
+`release/agentshield-v1.0` combines the frontend and agent branch with the original Spring Boot and controlled-file backend branches. Both backend histories are preserved. The reviewed enterprise homepage is included alongside the existing console.
+
+- Frontend build and lint passed using the existing installation. Vite flagged a bundle over 500 kB.
+- Thirteen targeted MCP, public-live quota, and controlled-file adapter and worker tests passed with isolated fixtures.
+- Nine targeted Java tests passed with Temurin Java 21 and an isolated PostgreSQL 16 cluster. Flyway applied migrations V1 through V5.
+- Release history checks cover private configuration, temporary tunnels, generated artifacts, and video-production files.
+- Temporary cloud deployment is a separate phase. Provision PostgreSQL, supply credentials through the host's secret store, configure the frontend API and exact CORS origin, and route the MCP adapter behind stable HTTPS with access to its loopback Spring Boot gateway. Provision the approved demo-agent permissions and enable each intended MCP principal explicitly.
+
 ## 10 December 2026 — Phase 0.1 foundation corrections
 
 Owner: Developer 1 workspace, with user-authorized foundation corrections. Documentation and specification checks are complete. **Developer 2 contract approval: PENDING. Phase 01: NOT STARTED.** This workspace initially contained an empty OpenAPI file, empty module templates and a shorter v0.1 Markdown draft. The previously reviewed 13-operation specification supplied the recovery baseline for proposed contract v0.2.1.

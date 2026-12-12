@@ -1,4 +1,11 @@
 # Changelog
+
+## Phase 50 — 2026-12-12
+
+- Integrated the frontend and Python agent, both backend branches, and the reviewed public homepage on `release/agentshield-v1.0`.
+- Included PostgreSQL migrations V1–V5, OAuth MCP integration, the controlled-file worker, and the existing governance, approval, execution, and audit flows.
+- The Windows launcher can use the in-repository backend. The Maven wrapper is executable in Unix checkouts.
+
 ## Planning kit — 2026-12-10
 Initial proposed contract, rules and phase prompts. No implementation yet.
 
