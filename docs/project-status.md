@@ -2,6 +2,8 @@
 
 ## 13 December 2026 — Phase 51 temporary cloud preparation
 
+Neon reports PostgreSQL 18.7. pgJDBC 42.7.11 verified the Neon TLS endpoint and reached password authentication without a password or SQL. The checked-in Flyway 11.7.2 warns above PostgreSQL 17, so the Linux gate now pins PostgreSQL 18.7 and checks all five unchanged migrations before public deployment.
+
 A scoped GitHub Actions workflow is prepared for the Linux capacity gate. Local YAML, Bash, and Python checks passed. The workflow awaits an approved push after checking the private repository's included Actions quota. The runner will use an isolated TLS PostgreSQL fixture with no Neon or deployment credentials.
 
 

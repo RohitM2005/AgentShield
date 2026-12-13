@@ -2,6 +2,7 @@
 
 ## Phase 51 — 2026-12-13
 
+- Matched the deployment CI database to Neon PostgreSQL 18.7 and verified the intended JDBC TLS configuration reaches authentication.
 - Added an isolated GitHub Actions gate for Linux container memory, CPU, TLS, migrations, and authenticated read-only MCP checks. The workflow is scoped to deployment-branch pushes.
 
 

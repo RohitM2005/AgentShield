@@ -6,7 +6,7 @@ network="agentshield-ci-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 app="$network-app"
 db="$network-db"
 image="$network-image"
-pg_image="postgres:16.16-bookworm@sha256:d755a91aff87574a57060f86ecc0d55f83ccb51ceec6ec6f904c1210d018d998"
+pg_image="postgres:18.7-bookworm@sha256:e7213419f07ddec4185ba84d357ab644cf19c52e7ef95ac59ff37cb6c8e1c763"
 cleanup() {
     status=$?
     if (( status != 0 )) && docker inspect "$app" >/dev/null 2>&1; then
@@ -15,7 +15,7 @@ cleanup() {
             printf 'Peak bytes before cleanup: %s\n' "$(cat "$cgroup_dir/memory.peak")"
         fi
     fi
-    docker rm -f "$app" "$db" >/dev/null 2>&1 || true
+    docker rm -fv "$app" "$db" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
     if [[ "$root" == "$RUNNER_TEMP"/agentshield-render-ci.* && -d "$root" ]]; then
         sudo rm -rf -- "$root"
@@ -93,12 +93,13 @@ fi
 probe
 
 result=$(docker exec "$db" psql -X -Atq -v ON_ERROR_STOP=1 -U ci_owner -d agentshield -c \
-    "SELECT (SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1','2','3','4','5')) = 5
+    "SELECT current_setting('server_version_num')::int = 180007
+     AND (SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1','2','3','4','5')) = 5
      AND NOT EXISTS (SELECT 1 FROM governance_requests)
      AND EXISTS (SELECT 1 FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) WHERE a.usename='agentshield_app' AND s.ssl)
      AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) WHERE a.usename='agentshield_app' AND NOT s.ssl);")
 [[ "$result" == t ]] || { echo 'Flyway or PostgreSQL TLS session check failed.' >&2; exit 1; }
-echo 'Flyway V1–V5 and certificate-verified JDBC connectivity passed.'
+echo 'PostgreSQL 18.7, Flyway V1–V5, and certificate-verified JDBC connectivity passed.'
 
 peak=$(cat "$cgroup_dir/memory.peak")
 oom_events=$(awk '$1 == "oom" {print $2}' "$cgroup_dir/memory.events")

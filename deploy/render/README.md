@@ -62,6 +62,8 @@ DB_USER=agentshield_app
 DB_PASSWORD=<private, set only in Render>
 ```
 
+The deployment JAR uses pgJDBC 42.7.11 and Flyway 11.7.2. A password-free JDBC probe reached Neon authentication using the configured certificate and hostname verification with Temurin's trust store. Flyway 11.7.2 advertises PostgreSQL 17 as its latest verified major and warns on PostgreSQL 18. The CI gate uses PostgreSQL 18.7 to check the actual JAR and migrations. Keep the existing Flyway version and migrations for that comparison.
+
 ## 2. Render Web Service · after the container gate
 
 In **New → Web Service**, connect the private GitHub repository `RohitM2005/AgentShield` and branch `deployment/temporary-cloud`. Use a Free workspace and Free instance. Settings:
@@ -116,7 +118,7 @@ After an approved manual deploy, the MCP URL becomes `https://<assigned-gateway-
 
 ## Approval checkpoint
 
-The [GitHub Actions container gate](../../.github/workflows/render-container-check.yml) builds the actual Docker image and starts it under a verified 512 MiB memory limit, zero swap, and 0.1 CPU. A stop-on-failure threshold requires at most 450 MiB of measured cgroup peak memory and zero OOM events. An isolated TLS PostgreSQL 16 container, fresh test roles and temporary secrets stay on an internal Docker network. The gate checks Flyway V1–V5, TLS sessions, proxy routing, both OAuth clients, exact tool discovery and concurrent read-only status calls. It does not use the real Neon project or deploy anything.
+The [GitHub Actions container gate](../../.github/workflows/render-container-check.yml) builds the actual Docker image and starts it under a verified 512 MiB memory limit, zero swap, and 0.1 CPU. A stop-on-failure threshold requires at most 450 MiB of measured cgroup peak memory and zero OOM events. An isolated TLS PostgreSQL 18.7 container, fresh test roles and temporary secrets stay on an internal Docker network. The gate checks Flyway V1–V5, TLS sessions, proxy routing, both OAuth clients, exact tool discovery and concurrent read-only status calls. It does not use the real Neon project or deploy anything.
 
 Before pushing the deployment branch, verify the private repository has enough included standard-runner compute in GitHub Billing and that overages are disabled or blocked. The first approved push of the deployment branch triggers the job. No change to the default branch is required. The existing local stack is outside this check. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 
