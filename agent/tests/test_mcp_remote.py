@@ -1669,6 +1669,11 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
             {"AGENTSHIELD_MCP_STATELESS": "false"},
             {"AGENTSHIELD_MCP_SESSION_MAX_REQUESTS": "0"},
             {"AGENTSHIELD_MCP_SESSION_MAX_REQUESTS": "201"},
+            {"AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS": "19"},
+            {"AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS": "9"},
+            {"AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS": "invalid"},
+            {"AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS": "18", "AGENTSHIELD_MCP_PUBLIC_ORIGIN": "",
+             "AGENTSHIELD_MCP_ALLOW_PUBLIC_LIVE": "false"},
             {"AGENTSHIELD_MCP_SESSION_MAX_REQUESTS": "invalid"},
             {"AGENTSHIELD_API_KEY": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl"},
         ):
@@ -1741,6 +1746,7 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
             AGENTSHIELD_MCP_REMOTE_PORT=str(port2),
             AGENTSHIELD_MCP_PUBLIC_ORIGIN=public_origin,
             AGENTSHIELD_MCP_SESSION_MAX_REQUESTS="2",
+            AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS="18",
         )
         app, _ = create_remote_mcp_app(load_settings_from_env(env))
         observed_calls: list[tuple[str, str, str, str]] = []
@@ -1748,6 +1754,12 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
 
         async def gateway(operation, argument, deadline, *, config):
             observed_calls.append((operation, config.mode, config.base_url, config.api_key))
+            if config.api_key == env["AGENTSHIELD_API_KEY"] and operation == "status":
+                budget = 18
+            else:
+                budget = 10
+            self.assertEqual(config.http_timeout, budget)
+            self.assertAlmostEqual(deadline - asyncio.get_running_loop().time(), budget, delta=0.5)
             return {
                 "id": identifier,
                 "action": "SEND_BULK_EMAIL",
@@ -1902,6 +1914,13 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
                               "params": {"name": "run_synthetic_scenario", "arguments": {"scenario": "SEND_BULK_EMAIL"}}},
                     )
                     self.assertEqual(claude_call.json()["result"]["structuredContent"]["status"], "PENDING")
+                    execute = await client.post(
+                        "/mcp",
+                        headers=claude_headers,
+                        json={"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                              "params": {"name": "execute_authorized", "arguments": {"requestId": identifier}}},
+                    )
+                    self.assertEqual(execute.json()["result"]["structuredContent"]["error"], "NOT_ELIGIBLE")
 
         self.assertEqual(
             observed_calls,
@@ -1909,6 +1928,7 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
                 ("propose", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_API_KEY"]),
                 ("status", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_API_KEY"]),
                 ("propose", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_MCP_CLAUDE_API_KEY"]),
+                ("status", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_MCP_CLAUDE_API_KEY"]),
             ],
         )
 

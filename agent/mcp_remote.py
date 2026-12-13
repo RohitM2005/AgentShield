@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import partial
 import hmac
 from http.client import HTTPConnection, HTTPException
 import json
@@ -459,6 +460,7 @@ class RemoteMcpSettings:
     mode: str = "mock"
     allow_public_live: bool = False
     session_max_requests: int = DEFAULT_SESSION_MAX_REQUESTS
+    request_status_timeout: int | None = None
 
 
 def create_remote_mcp_app(
@@ -472,6 +474,9 @@ def create_remote_mcp_app(
     if not 1 <= settings.session_max_requests <= MAX_SESSION_MAX_REQUESTS:
         raise ConfigError(f"session_max_requests must be between 1 and {MAX_SESSION_MAX_REQUESTS}.")
     public_live = settings.mode == "live" and bool(settings.public_origin) and settings.allow_public_live
+    status_timeout = settings.request_status_timeout
+    if status_timeout is not None and (not public_live or not 10 <= status_timeout <= 18):
+        raise ConfigError("The request_status timeout must be 10–18 seconds in public-live mode.")
     local_live = settings.mode == "live" and not public_live
     if local_live and (settings.public_origin or settings.host != "127.0.0.1" or not 1 <= settings.port <= 65535):
         raise ConfigError("Live HTTP MCP requires an explicit IPv4 loopback listener and no public origin.")
@@ -545,6 +550,7 @@ def create_remote_mcp_app(
         clock=settings.oauth_clock,
     )
     workflows: dict[str, Workflow] = {}
+    status_workflows: dict[str, Workflow] = {}
 
     for principal in settings.principals:
         if not principal.enabled or not principal.api_key:
@@ -564,11 +570,13 @@ def create_remote_mcp_app(
             with global_limits.admit():
                 return await gateway_call(operation, argument, deadline, config=cfg)
 
-        workflows[principal.principal_id] = Workflow(
-            call=_bound_call,
-            limits=CallLimits(concurrency=settings.per_principal_concurrency, calls_per_minute=settings.per_principal_rpm),
-            seconds=settings.http_timeout,
-        )
+        limits = CallLimits(concurrency=settings.per_principal_concurrency, calls_per_minute=settings.per_principal_rpm)
+        workflows[principal.principal_id] = Workflow(_bound_call, limits=limits, seconds=settings.http_timeout)
+        if status_timeout is not None:
+            status_config = replace(bound_config, http_timeout=status_timeout)
+            status_workflows[principal.principal_id] = Workflow(
+                partial(_bound_call, cfg=status_config), limits=limits, seconds=status_timeout,
+            )
 
     identifier_schema = {
         "minLength": 36,
@@ -613,6 +621,8 @@ def create_remote_mcp_app(
             )
 
         workflow = workflows.get(principal.principal_id)
+        if params.name == "request_status":
+            workflow = status_workflows.get(principal.principal_id, workflow)
         if workflow is None:
             denied = {"error": "GATEWAY_UNAVAILABLE"}
             return types.CallToolResult(
@@ -755,6 +765,11 @@ def load_settings_from_env(environ: dict[str, str] | None = None) -> RemoteMcpSe
         raise ConfigError("AGENTSHIELD_MCP_ALLOW_PUBLIC_LIVE requires AGENTSHIELD_API_MODE=live.")
     if mode == "live" and (host != "127.0.0.1" or (public_origin and not allow_public_live)):
         raise ConfigError("Live HTTP MCP requires an IPv4 loopback listener and no public origin.")
+    raw_status_timeout = env.get("AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS")
+    try:
+        request_status_timeout = int(raw_status_timeout) if raw_status_timeout is not None else None
+    except ValueError as err:
+        raise ConfigError("Invalid AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS.") from err
     try:
         session_max_requests = int(
             env.get("AGENTSHIELD_MCP_SESSION_MAX_REQUESTS", str(DEFAULT_SESSION_MAX_REQUESTS))
@@ -824,6 +839,7 @@ def load_settings_from_env(environ: dict[str, str] | None = None) -> RemoteMcpSe
         mode=mode,
         allow_public_live=allow_public_live,
         session_max_requests=session_max_requests,
+        request_status_timeout=request_status_timeout,
     )
 
 

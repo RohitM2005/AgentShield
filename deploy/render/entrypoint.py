@@ -183,6 +183,7 @@ def configuration(environ):
         AGENTSHIELD_MCP_JSON_RESPONSE="true",
         AGENTSHIELD_MCP_STATELESS="true",
         AGENTSHIELD_MCP_SESSION_MAX_REQUESTS=quota,
+        AGENTSHIELD_MCP_REQUEST_STATUS_TIMEOUT_SECONDS="18",
         AGENTSHIELD_MCP_JWT_SIGNING_KEY_HEX=signing,
         AGENTSHIELD_MCP_CHATGPT_OAUTH_SECRET=chatgpt_secret,
         AGENTSHIELD_MCP_CLAUDE_ENABLED="true" if allow_claude else "false",
