@@ -216,7 +216,9 @@ def http_ready(port, path, expected, body_code=None):
         connection.close()
 
 
-def ready(settings):
+def ready(settings, spring_ready_file):
+    if not spring_ready_file.is_file():
+        return False
     # The protected route tests actual API readiness without credentials or a database query.
     if not http_ready(API_PORT, "/api/policies", 401, "UNAUTHENTICATED"):
         return False
@@ -229,10 +231,10 @@ def ready(settings):
     return True
 
 
-def health_handler(settings):
+def health_handler(settings, spring_ready_file):
     class Health(BaseHTTPRequestHandler):
         def do_GET(self):
-            response = ready(settings) if self.path == "/healthz" else None
+            response = ready(settings, spring_ready_file) if self.path == "/healthz" else None
             status = 200 if response is True else 503 if response is False else 404
             body = {200: b"ready\n", 503: b"starting\n", 404: b"not found\n"}[status]
             self.send_response(status)
@@ -266,14 +268,16 @@ def serve(settings):
     children = []
     with tempfile.TemporaryDirectory(prefix="agentshield-render-", dir="/tmp") as runtime:
         config_path = Path(runtime) / "nginx.conf"
+        spring_ready_file = Path(runtime) / "spring.ready"
         template = (ROOT / "nginx.conf.template").read_text(encoding="utf-8")
         config_path.write_text(nginx_configuration(template, runtime, settings), encoding="utf-8")
-        with HTTPServer(("127.0.0.1", HEALTH_PORT), health_handler(settings)) as health:
+        with HTTPServer(("127.0.0.1", HEALTH_PORT), health_handler(settings, spring_ready_file)) as health:
             thread = threading.Thread(target=health.serve_forever, daemon=True)
             thread.start()
             try:
                 children.append(("Spring Boot", subprocess.Popen(
-                    ["java", *JVM_FLAGS, "-jar", str(ROOT / "backend.jar"), *SPRING_ARGS],
+                    ["java", *JVM_FLAGS, "-jar", str(ROOT / "backend.jar"), *SPRING_ARGS,
+                     f"--agentshield.cloud.ready-file={spring_ready_file}"],
                     env=settings.spring_environment)))
                 if settings.mcp_environment:
                     children.append(("MCP", subprocess.Popen(
