@@ -44,15 +44,23 @@ def request(method, path, *, headers=None, payload=None, form=None):
 
 def wait_for_readiness():
     start = time.monotonic()
+    last_report = None
+    last_state = None
     while time.monotonic() - start < 120:
         try:
             status, _, body = request("GET", "/healthz")
             if status == 200 and body == b"ready\n":
                 return time.monotonic() - start
-        except (OSError, http.client.HTTPException):
-            pass
+            state = "starting" if status == 503 and body == b"starting\n" else "unexpected response"
+            observation = f"HTTP {status}, {state}"
+        except (OSError, http.client.HTTPException) as error:
+            observation = f"transport error ({type(error).__name__})"
+        elapsed = time.monotonic() - start
+        if last_report is None or observation != last_state or elapsed - last_report >= 30:
+            print(f"Proxied /healthz at {elapsed:.1f} seconds: {observation}", flush=True)
+            last_report, last_state = elapsed, observation
         time.sleep(1)
-    raise RuntimeError("Cold-start readiness deadline exceeded")
+    raise RuntimeError(f"Cold-start readiness deadline exceeded at {time.monotonic() - start:.1f} seconds")
 
 
 def api_headers():

@@ -7,13 +7,43 @@ app="$network-app"
 db="$network-db"
 image="$network-image"
 pg_image="postgres:16.16-bookworm@sha256:d755a91aff87574a57060f86ecc0d55f83ccb51ceec6ec6f904c1210d018d998"
+diagnostics=deploy/render/ci/startup_diagnostics.py
+
+cpu_snapshot() {
+    if [[ -n "${cgroup_dir:-}" && -r "$cgroup_dir/cpu.stat" ]]; then
+        awk '$1 ~ /^(usage_usec|nr_periods|nr_throttled|throttled_usec)$/ && $2 ~ /^[0-9]+$/ {
+            printf "%s=%s ", $1, $2
+        } END {print ""}' "$cgroup_dir/cpu.stat"
+    fi
+}
+
+startup_diagnostics() {
+    printf 'Seconds since application container launch: %s\n' "$((SECONDS - app_started))"
+    docker inspect --format 'Application state={{.State.Status}} exit={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}{{if .State.Health}} health={{.State.Health.Status}}{{end}}' "$app" || true
+    if [[ -n "${cgroup_dir:-}" && -r "$cgroup_dir/memory.peak" ]]; then
+        printf 'Peak bytes before diagnostic probes: %s\n' "$(cat "$cgroup_dir/memory.peak")"
+    fi
+    printf 'CPU counters at startup and failure, before diagnostic probes:\n  start: %s\n  failure: %s\n' \
+        "${startup_cpu:-unavailable}" "$(cpu_snapshot)"
+    printf 'Application startup events (allowlisted):\n'
+    timeout 5s docker logs --timestamps --tail 200 "$app" 2>&1 | python3 "$diagnostics" --logs || true
+    printf 'PostgreSQL startup events (allowlisted):\n'
+    timeout 5s docker logs --timestamps --tail 100 "$db" 2>&1 | python3 "$diagnostics" --logs || true
+    if [[ $(docker inspect --format '{{.State.Running}}' "$app") == true ]]; then
+        timeout 15s docker exec -i "$app" python -B - --services < "$diagnostics" 2>/dev/null \
+            || echo 'Application service snapshot unavailable.'
+    fi
+    if timeout 5s docker exec "$db" pg_isready -q -h 127.0.0.1 -U ci_owner -d postgres; then
+        echo 'PostgreSQL TCP: accepting connections'
+    else
+        echo 'PostgreSQL TCP: not ready or unavailable'
+    fi
+}
+
 cleanup() {
     status=$?
     if (( status != 0 )) && docker inspect "$app" >/dev/null 2>&1; then
-        docker inspect --format 'Application exit={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}' "$app"
-        if [[ -n "${cgroup_dir:-}" && -r "$cgroup_dir/memory.peak" ]]; then
-            printf 'Peak bytes before cleanup: %s\n' "$(cat "$cgroup_dir/memory.peak")"
-        fi
+        startup_diagnostics || true
     fi
     docker rm -fv "$app" "$db" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
@@ -64,6 +94,7 @@ if ! docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U ci_owner -d postgres 
     exit 1
 fi
 
+app_started=$SECONDS
 docker run -d --name "$app" --network "$network" --network-alias gateway \
     --cpus 0.1 --memory 512m --memory-swap 512m \
     --env-file "$root/app.env" \
@@ -77,6 +108,7 @@ cgroup_dir="/sys/fs/cgroup$cgroup"
 [[ $(cat "$cgroup_dir/memory.max") == 536870912 && $(cat "$cgroup_dir/memory.swap.max") == 0 ]]
 awk '{exit !($1 != "max" && $1 * 10 == $2)}' "$cgroup_dir/cpu.max"
 echo 'Verified live cgroup limits: 512 MiB, no swap, 0.1 CPU.'
+startup_cpu=$(cpu_snapshot)
 
 # Run the probe in a separate container so it does not count against the application cgroup.
 probe() {
