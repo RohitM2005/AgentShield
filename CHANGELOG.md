@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 51 — 2026-12-13
+
+- Prepared an isolated Render and Neon deployment branch with a Free Docker service and React Static Site.
+- Added a hash-locked Linux MCP environment, two-phase cloud bootstrap, loopback routing and readiness checks. The local worker and application behavior retain their release configuration.
+- Public approval remains gated on a Linux container build and memory/CPU smoke test plus verified Neon TLS connectivity.
+
 ## Phase 50 — 2026-12-12
 
 - Integrated the frontend and Python agent, both backend branches, and the reviewed public homepage on `release/agentshield-v1.0`.

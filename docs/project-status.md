@@ -1,5 +1,15 @@
 # Project status
 
+## 13 December 2026 — Phase 51 temporary cloud preparation
+
+The `deployment/temporary-cloud` branch is based on release `e00d85f`. The [Render and Neon runbook](../deploy/render/README.md) covers the private environment, first accounts, separate agent identities, static site, and MCP OAuth cutover.
+
+- React production build with an explicit HTTPS API origin and frontend lint passed. Vite reported an existing chunk-size warning.
+- Offline Maven packaging passed with Temurin Java 21. The repackaged JAR contains migrations V1 to V5.
+- Validated the Blueprint structure, selected Linux amd64 base image manifests, 28 pinned Linux Python wheels and their dependency metadata, bootstrap/serve configuration, TLS constraints and intended Nginx routes.
+- Isolated ChatGPT and Claude OAuth registration, PKCE, initialization and exact three-tool listing passed. No proposal, approval or execution was submitted.
+- **NO-GO for public deployment.** Docker and WSL are unavailable on the verification host. A real Linux container build, a measured 512 MB / 0.1 CPU startup and concurrency check, and direct Neon TLS connectivity remain pending.
+
 ## 12 December 2026 — Phase 50 unified release
 
 `release/agentshield-v1.0` combines the frontend and agent branch with the original Spring Boot and controlled-file backend branches. Both backend histories are preserved. The reviewed enterprise homepage is included alongside the existing console.
