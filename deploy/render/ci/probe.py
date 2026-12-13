@@ -63,14 +63,36 @@ def wait_for_readiness():
     raise RuntimeError(f"Cold-start readiness deadline exceeded at {time.monotonic() - start:.1f} seconds")
 
 
+def login_failure(status):
+    if status >= 500:
+        if status in (502, 503, 504):
+            return "upstream unavailable"
+        return "server error"
+    return {400: "invalid request", 401: "authentication rejected", 403: "forbidden",
+            429: "rate limited"}.get(status, "unexpected HTTP status")
+
+
 def api_headers():
     frontend = os.environ["CI_FRONTEND_ORIGIN"]
     status, _, _ = request("GET", "/api/policies")
     require(status == 401, "Unauthenticated API protection failed")
-    status, headers, body = request("POST", "/api/auth/login", headers={"Origin": frontend},
-        payload={"email": os.environ["CI_ADMIN_EMAIL"], "password": os.environ["CI_ADMIN_PASSWORD"]})
-    require(status == 200 and headers.get("access-control-allow-origin") == frontend,
-            "Authenticated API login or exact CORS origin failed")
+    start = time.monotonic()
+    try:
+        status, headers, body = request("POST", "/api/auth/login", headers={"Origin": frontend},
+            payload={"email": os.environ["CI_ADMIN_EMAIL"], "password": os.environ["CI_ADMIN_PASSWORD"]})
+    except (OSError, http.client.HTTPException) as error:
+        category = "request timeout" if isinstance(error, TimeoutError) else "transport error"
+        print(f"Login HTTP status: unavailable after {time.monotonic() - start:.1f} seconds")
+        print("Login Access-Control-Allow-Origin: unavailable, exact match unavailable")
+        raise RuntimeError(f"Authenticated API login failed: {category}") from None
+    print(f"Login HTTP status: {status} after {time.monotonic() - start:.1f} seconds")
+    cors_origin = headers.get("access-control-allow-origin")
+    presence = "present" if cors_origin is not None else "missing"
+    match = "yes" if cors_origin == frontend else "no"
+    print(f"Login Access-Control-Allow-Origin: {presence}, exact match {match}")
+    if status != 200:
+        raise RuntimeError(f"Authenticated API login failed: {login_failure(status)}")
+    require(cors_origin == frontend, "Login CORS origin missing or not an exact match")
     return {"Authorization": "Bearer " + json.loads(body)["token"], "Origin": frontend}
 
 

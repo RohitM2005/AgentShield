@@ -17,6 +17,23 @@ cpu_snapshot() {
     fi
 }
 
+bootstrap_admin_status() {
+    local state
+    # Compare only the fixed bootstrap ADMIN identifier on the isolated CI database.
+    state=$(timeout 5s docker exec "$db" psql -X -Atq -v ON_ERROR_STOP=1 -U ci_owner -d agentshield -c \
+        "SELECT CASE
+            WHEN EXISTS (SELECT 1 FROM users WHERE id = '11111111-1111-4111-8111-111111111111' AND role = 'ADMIN' AND enabled)
+                THEN 'present and enabled'
+            WHEN EXISTS (SELECT 1 FROM users WHERE id = '11111111-1111-4111-8111-111111111111')
+                THEN 'present with unexpected role or disabled'
+            ELSE 'absent' END;" 2>/dev/null) || state=unavailable
+    case "$state" in
+        'present and enabled'|'present with unexpected role or disabled'|absent) ;;
+        *) state=unavailable ;;
+    esac
+    printf 'Bootstrap ADMIN %s, %s seconds after launch: %s\n' "$1" "$((SECONDS - app_started))" "$state"
+}
+
 startup_diagnostics() {
     printf 'Seconds since application container launch: %s\n' "$((SECONDS - app_started))"
     docker inspect --format 'Application state={{.State.Status}} exit={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}{{if .State.Health}} health={{.State.Health.Status}}{{end}}' "$app" || true
@@ -25,6 +42,9 @@ startup_diagnostics() {
     fi
     printf 'CPU counters at startup and failure, before diagnostic probes:\n  start: %s\n  failure: %s\n' \
         "${startup_cpu:-unavailable}" "$(cpu_snapshot)"
+    bootstrap_admin_status 'at failure'
+    printf 'Docker health-check history (timestamps and exit codes only):\n'
+    docker inspect --format '{{if .State.Health}}{{range .State.Health.Log}}{{.Start}} to {{.End}} exit={{.ExitCode}}{{println}}{{end}}{{end}}' "$app" || true
     printf 'Application startup events (allowlisted):\n'
     timeout 5s docker logs --timestamps --tail 200 "$app" 2>&1 | python3 "$diagnostics" --logs || true
     printf 'PostgreSQL startup events (allowlisted):\n'
@@ -125,6 +145,7 @@ if ! docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U ci_owner -d agentshie
     echo 'Isolated agent fixture provisioning failed.' >&2
     exit 1
 fi
+bootstrap_admin_status 'before authenticated checks'
 probe
 
 result=$(docker exec "$db" psql -X -Atq -v ON_ERROR_STOP=1 -U ci_owner -d agentshield -c \
