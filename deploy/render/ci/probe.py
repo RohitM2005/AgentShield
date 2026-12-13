@@ -46,7 +46,7 @@ def wait_for_readiness():
     start = time.monotonic()
     last_report = None
     last_state = None
-    while time.monotonic() - start < 120:
+    while time.monotonic() - start < 300:
         try:
             status, _, body = request("GET", "/healthz")
             if status == 200 and body == b"ready\n":

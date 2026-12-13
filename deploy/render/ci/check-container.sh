@@ -117,6 +117,9 @@ probe() {
         --entrypoint python "$image" /probe.py "$@"
 }
 probe --ready
+printf 'Seconds since application container launch at readiness: %s\n' "$((SECONDS - app_started))"
+printf 'CPU counters at startup and readiness:\n  start: %s\n  ready: %s\n' \
+    "${startup_cpu:-unavailable}" "$(cpu_snapshot)"
 if ! docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U ci_owner -d agentshield \
     < "$root/agents.sql" >"$root/private-db-diagnostic.log" 2>&1; then
     echo 'Isolated agent fixture provisioning failed.' >&2
