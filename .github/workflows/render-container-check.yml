@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - name: Check out the deployment branch
-        uses: actions/checkout@11bd71901bbe7b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Verify the container on an isolated Docker network
