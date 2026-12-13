@@ -2,6 +2,9 @@
 
 ## 13 December 2026 — Phase 51 temporary cloud preparation
 
+A scoped GitHub Actions workflow is prepared for the Linux capacity gate. Local YAML, Bash, and Python checks passed. The workflow awaits an approved push after checking the private repository's included Actions quota. The runner will use an isolated TLS PostgreSQL fixture with no Neon or deployment credentials.
+
+
 The `deployment/temporary-cloud` branch is based on release `e00d85f`. The [Render and Neon runbook](../deploy/render/README.md) covers the private environment, first accounts, separate agent identities, static site, and MCP OAuth cutover.
 
 - React production build with an explicit HTTPS API origin and frontend lint passed. Vite reported an existing chunk-size warning.

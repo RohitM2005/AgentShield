@@ -2,6 +2,9 @@
 
 ## Phase 51 — 2026-12-13
 
+- Added an isolated GitHub Actions gate for Linux container memory, CPU, TLS, migrations, and authenticated read-only MCP checks. The workflow is scoped to deployment-branch pushes.
+
+
 - Prepared an isolated Render and Neon deployment branch with a Free Docker service and React Static Site.
 - Added a hash-locked Linux MCP environment, two-phase cloud bootstrap, loopback routing and readiness checks. The local worker and application behavior retain their release configuration.
 - Public approval remains gated on a Linux container build and memory/CPU smoke test plus verified Neon TLS connectivity.

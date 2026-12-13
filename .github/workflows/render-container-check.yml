@@ -1,0 +1,27 @@
+name: Render free-tier container verification
+on:
+  push:
+    branches: [deployment/temporary-cloud]
+    paths:
+      - .github/workflows/render-container-check.yml
+      - .dockerignore
+      - Dockerfile
+      - deploy/render/**
+      - backend/**
+      - agent/**
+permissions:
+  contents: read
+concurrency:
+  group: agentshield-render-container-check
+  cancel-in-progress: true
+jobs:
+  constrained-container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Check out the deployment branch
+        uses: actions/checkout@11bd71901bbe7b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the container on an isolated Docker network
+        run: bash deploy/render/ci/check-container.sh

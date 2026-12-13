@@ -116,4 +116,9 @@ After an approved manual deploy, the MCP URL becomes `https://<assigned-gateway-
 
 ## Approval checkpoint
 
+The [GitHub Actions container gate](../../.github/workflows/render-container-check.yml) builds the actual Docker image and starts it under a verified 512 MiB memory limit, zero swap, and 0.1 CPU. A stop-on-failure threshold requires at most 450 MiB of measured cgroup peak memory and zero OOM events. An isolated TLS PostgreSQL 16 container, fresh test roles and temporary secrets stay on an internal Docker network. The gate checks Flyway V1–V5, TLS sessions, proxy routing, both OAuth clients, exact tool discovery and concurrent read-only status calls. It does not use the real Neon project or deploy anything.
+
+Before pushing the deployment branch, verify the private repository has enough included standard-runner compute in GitHub Billing and that overages are disabled or blocked. The first approved push of the deployment branch triggers the job. No change to the default branch is required. The existing local stack is outside this check. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+
 The next step is to confirm the target Neon branch and direct connection details privately. Do not create a Render service or start a deploy until the Linux image, resource envelope, TLS connectivity and stage-specific health checks are verified and the user approves public deployment.
