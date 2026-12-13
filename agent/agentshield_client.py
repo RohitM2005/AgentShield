@@ -19,10 +19,8 @@ class GovernanceClient:
 
     def status(self, identifier, timeout=None):
         identifier = request_id(identifier)
-        response = validate_request(self._transport.send("GET", f"/requests/{identifier}/status", 200, timeout=timeout))
-        if request_id(response["id"]) != identifier:
-            raise ProtocolError("The status response did not match the original request.")
-        return response
+        response = self._transport.send("GET", f"/requests/{identifier}/status", 200, timeout=timeout)
+        return validate_status_response(response, identifier)
 
     def execute(self, request):
         validate_request(request)
@@ -30,3 +28,10 @@ class GovernanceClient:
             raise ProtocolError("An eligible gateway state is required for execution.")
         payload = {"requestId": request_id(request["id"])}
         return validate_execution(self._transport.send("POST", "/executions", 200, payload), request)
+
+
+def validate_status_response(response, identifier):
+    record = validate_request(response)
+    if request_id(record["id"]) != identifier:
+        raise ProtocolError("The status response did not match the original request.")
+    return record

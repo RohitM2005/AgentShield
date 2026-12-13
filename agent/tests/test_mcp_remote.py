@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
 from hashlib import sha256
 import json
@@ -30,10 +31,11 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from integration_demo import human_request
 from mcp_oauth import REQUIRED_SCOPE, RemotePrincipal, is_allowed_redirect_uri
-from mcp_remote import RemoteMcpSettings, create_remote_mcp_app, load_settings_from_env
-from mcp_security import LIVE_GATEWAY_URL
-from config import ConfigError
+from mcp_remote import RemoteMcpSettings, _read_live_status, create_remote_mcp_app, load_settings_from_env
+from mcp_security import LIVE_GATEWAY_URL, GatewayUnavailable
+from config import Config, ConfigError
 from tools import SCENARIOS
+from transport import HttpError, MAX_RESPONSE_BYTES, ProtocolError
 
 HERE = Path(__file__).resolve().parent
 
@@ -1753,11 +1755,14 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
         identifier = str(uuid4())
 
         async def gateway(operation, argument, deadline, *, config):
+            return observe_gateway(operation, deadline, config, 10)
+
+        async def async_status(argument, deadline, *, config):
+            self.assertEqual(argument, identifier)
+            return observe_gateway("async status", deadline, config, 18)
+
+        def observe_gateway(operation, deadline, config, budget):
             observed_calls.append((operation, config.mode, config.base_url, config.api_key))
-            if config.api_key == env["AGENTSHIELD_API_KEY"] and operation == "status":
-                budget = 18
-            else:
-                budget = 10
             self.assertEqual(config.http_timeout, budget)
             self.assertAlmostEqual(deadline - asyncio.get_running_loop().time(), budget, delta=0.5)
             return {
@@ -1839,7 +1844,8 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
             return tok.json()["access_token"]
 
         inner = _find_starlette_app(app)
-        with patch("mcp_remote.gateway_call", side_effect=gateway):
+        with (patch("mcp_remote.gateway_call", side_effect=gateway),
+              patch("mcp_remote._read_live_status", side_effect=async_status)):
             async with inner.router.lifespan_context(inner):
                 async with httpx2.AsyncClient(
                     transport=httpx2.ASGITransport(app=app),
@@ -1926,12 +1932,147 @@ class PublicLiveAndQuotaTests(unittest.IsolatedAsyncioTestCase):
             observed_calls,
             [
                 ("propose", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_API_KEY"]),
-                ("status", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_API_KEY"]),
+                ("async status", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_API_KEY"]),
                 ("propose", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_MCP_CLAUDE_API_KEY"]),
                 ("status", "live", LIVE_GATEWAY_URL, env["AGENTSHIELD_MCP_CLAUDE_API_KEY"]),
             ],
         )
 
+
+class AsyncStatusGatewayTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.identifier = str(uuid4())
+        self.key = secrets.token_urlsafe(32)
+        self.config = Config("live", LIVE_GATEWAY_URL, self.key, 2, 120, 18)
+
+    async def test_four_parallel_loopback_reads_preserve_keys_and_404(self):
+        keys = (self.key, secrets.token_urlsafe(32))
+        observed = Counter()
+        reached = asyncio.Event()
+
+        async def receive(reader, writer):
+            try:
+                wire = await reader.readuntil(b"\r\n\r\n")
+                first, *fields = wire.decode("ascii").split("\r\n")
+                headers = {name.lower(): value.strip() for name, value in
+                           (line.split(":", 1) for line in fields if line)}
+                observed[first, headers.get("x-api-key"), headers.get("cookie")] += 1
+                if observed.total() == 4:
+                    reached.set()
+                await reached.wait()
+                writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async with await asyncio.start_server(receive, "127.0.0.1", 0) as server:
+            destination = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/api"
+            deadline = asyncio.get_running_loop().time() + 3
+            with (patch("mcp_remote.LIVE_GATEWAY_URL", destination),
+                  patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""})):
+                results = await asyncio.gather(*(
+                    _read_live_status(self.identifier, deadline, config=Config("live", destination, key, 2, 120, 18))
+                    for key in keys for _ in range(2)
+                ), return_exceptions=True)
+        self.assertEqual([result.status if isinstance(result, HttpError) else None for result in results], [404] * 4)
+        line = f"GET /api/requests/{self.identifier}/status HTTP/1.1"
+        self.assertEqual(observed, Counter({(line, key, None): 2 for key in keys}))
+
+    async def test_rejects_redirects_and_invalid_or_oversize_responses_without_retry(self):
+        protocol_headers = {"Content-Type": "application/json"}
+        unexpected_id = str(uuid4())
+        valid = json.dumps({"id": self.identifier, "agentId": str(uuid4()), "action": "READ_CUSTOMERS",
+                            "resource": "customers-db", "params": {}, "reason": "", "decision": "ALLOW",
+                            "status": "ALLOWED", "riskScore": 5, "riskFactors": [], "explanation": "",
+                            "createdAt": "2026-12-13T17:00:00Z", "expiresAt": None}).encode()
+        responses = (
+            (302, {"Location": "https://untrusted.invalid/status"}, b"", HttpError),
+            (403, {}, b"", HttpError),
+            (200, {"Content-Type": "text/plain"}, valid, GatewayUnavailable),
+            (200, {**protocol_headers, "Content-Encoding": "gzip"}, valid, GatewayUnavailable),
+            (200, protocol_headers, b"x" * (MAX_RESPONSE_BYTES + 1), GatewayUnavailable),
+            (200, protocol_headers, b'{"id": 1, "id": 2}', GatewayUnavailable),
+            (200, protocol_headers, b'{"n": NaN}', GatewayUnavailable),
+            (200, protocol_headers, valid.replace(self.identifier.encode(), unexpected_id.encode()), GatewayUnavailable),
+            (200, protocol_headers, valid, None),
+        )
+        calls = []
+        for code, headers, body, error in responses:
+            async def respond(request):
+                calls.append(request.url)
+                return httpx2.Response(code, headers=headers, stream=httpx2.ByteStream(body))
+
+            deadline = asyncio.get_running_loop().time() + 3
+            before = len(calls)
+            with patch("mcp_remote.httpx2.AsyncHTTPTransport", return_value=httpx2.MockTransport(respond)) as factory:
+                if error is None:
+                    record = await _read_live_status(self.identifier, deadline, config=self.config)
+                    self.assertEqual(record["id"], self.identifier)
+                else:
+                    with self.assertRaises(error) as result:
+                        await _read_live_status(self.identifier, deadline, config=self.config)
+                    if error is HttpError:
+                        self.assertEqual(result.exception.status, code)
+                factory.assert_called_once_with(trust_env=False, retries=0)
+            self.assertEqual(calls[before:], [httpx2.URL(f"{LIVE_GATEWAY_URL}/requests/{self.identifier}/status")])
+
+    async def test_invalid_target_deadline_and_cancellation(self):
+        entered = asyncio.Event()
+        calls = 0
+
+        async def stall(request):
+            nonlocal calls
+            calls += 1
+            entered.set()
+            await asyncio.Event().wait()
+
+        with patch("mcp_remote.httpx2.AsyncHTTPTransport", side_effect=lambda **kw: httpx2.MockTransport(stall)):
+            loop = asyncio.get_running_loop()
+            with self.assertRaises(GatewayUnavailable):
+                await _read_live_status(self.identifier, loop.time() + 3,
+                                        config=Config("live", "http://localhost:8080/api", self.key, 2, 120, 18))
+            with self.assertRaises(ProtocolError):
+                await _read_live_status("../executions", loop.time() + 3, config=self.config)
+            with self.assertRaises(GatewayUnavailable):
+                await _read_live_status(self.identifier, loop.time() - 1, config=self.config)
+            self.assertEqual(calls, 0)
+            with self.assertRaises(GatewayUnavailable):
+                await _read_live_status(self.identifier, loop.time() + 0.2, config=self.config)
+            entered.clear()
+            task = asyncio.create_task(_read_live_status(self.identifier, loop.time() + 3, config=self.config))
+            await asyncio.wait_for(entered.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertEqual(calls, 2)
+
+    async def test_cancelled_loopback_read_closes_socket(self):
+        received = asyncio.Event()
+        closed = asyncio.Event()
+
+        async def stall(reader, writer):
+            try:
+                await reader.readuntil(b"\r\n\r\n")
+                received.set()
+                await reader.read()
+            except ConnectionResetError:
+                pass
+            finally:
+                writer.close()
+                closed.set()
+
+        async with await asyncio.start_server(stall, "127.0.0.1", 0) as server:
+            destination = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/api"
+            config = Config("live", destination, self.key, 2, 120, 18)
+            deadline = asyncio.get_running_loop().time() + 4
+            with patch("mcp_remote.LIVE_GATEWAY_URL", destination):
+                task = asyncio.create_task(_read_live_status(self.identifier, deadline, config=config))
+                await asyncio.wait_for(received.wait(), 2)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                await asyncio.wait_for(closed.wait(), 2)
 
 if __name__ == "__main__":
     unittest.main()

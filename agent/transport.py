@@ -6,6 +6,9 @@ import urllib.error
 import urllib.request
 
 
+MAX_RESPONSE_BYTES = 256 * 1024
+
+
 class AgentError(Exception):
     pass
 
@@ -59,18 +62,22 @@ class HttpTransport:
                     raise HttpError(response.status)
                 if response.headers.get_content_type() != "application/json":
                     raise ProtocolError("The gateway returned an unexpected content type.")
-                content = response.read(256 * 1024 + 1)
+                content = response.read(MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as error:
             error.close()
             raise HttpError(error.code) from None
         except (OSError, http.client.HTTPException):
             raise TransportError("The gateway could not be reached or the connection timed out.") from None
-        if len(content) > 256 * 1024:
-            raise ProtocolError("The gateway response exceeded the size limit.")
-        try:
-            return json.loads(content.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_invalid_number)
-        except (ValueError, RecursionError):
-            raise ProtocolError("The gateway returned malformed JSON.") from None
+        return decode_gateway_json(content)
+
+
+def decode_gateway_json(content):
+    if len(content) > MAX_RESPONSE_BYTES:
+        raise ProtocolError("The gateway response exceeded the size limit.")
+    try:
+        return json.loads(content.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_invalid_number)
+    except (ValueError, RecursionError):
+        raise ProtocolError("The gateway returned malformed JSON.") from None
 
 
 def _unique_object(entries):

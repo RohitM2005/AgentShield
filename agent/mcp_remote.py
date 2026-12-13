@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
 from contextlib import closing
 from dataclasses import dataclass, field, replace
-from functools import partial
 import hmac
 from http.client import HTTPConnection, HTTPException
 import json
@@ -19,6 +19,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx2
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -40,7 +41,9 @@ from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, Re
 from mcp.server.lowlevel.server import Server
 from mcp.server.transport_security import RequestBodyLimitMiddleware, TransportSecuritySettings
 
+from agentshield_client import validate_status_response
 from config import Config, ConfigError
+from contract import request_id
 from mcp_oauth import (
     AUTH_LOCKOUT_SECONDS,
     AUTH_MAX_FAILURES,
@@ -54,9 +57,10 @@ from mcp_oauth import (
     RemotePrincipal,
     is_allowed_redirect_uri,
 )
-from mcp_security import AdmissionError, CallLimits, LIVE_GATEWAY_URL, gateway_call, mcp_gateway_url
+from mcp_security import AdmissionError, CallLimits, GatewayUnavailable, LIVE_GATEWAY_URL, gateway_call, mcp_gateway_url
 from mcp_server import definition
 from mcp_workflow import FIXTURES, Workflow
+from transport import HttpError, MAX_RESPONSE_BYTES, ProtocolError, decode_gateway_json
 
 logger = logging.getLogger("agentshield.mcp.remote")
 
@@ -425,6 +429,36 @@ class _HostOriginAndSecurityHeadersMiddleware:
         await self.app(safe_scope, receive, send_with_headers)
 
 
+async def _read_live_status(identifier: str, deadline: float, *, config: Config) -> dict[str, Any]:
+    identifier = request_id(identifier)
+    if (config.mode != "live" or config.base_url != LIVE_GATEWAY_URL
+            or asyncio.get_running_loop().time() >= deadline):
+        raise GatewayUnavailable()
+    headers = {"Accept": "application/json", "Accept-Encoding": "identity", "X-API-Key": config.api_key}
+    try:
+        async with asyncio.timeout_at(deadline):
+            transport = httpx2.AsyncHTTPTransport(trust_env=False, retries=0)
+            # A fresh client keeps cookies and other HTTP state out of subsequent calls.
+            async with httpx2.AsyncClient(transport=transport, trust_env=False, follow_redirects=False,
+                                          timeout=config.http_timeout) as client:
+                async with client.stream("GET", f"{LIVE_GATEWAY_URL}/requests/{identifier}/status",
+                                         headers=headers) as response:
+                    if response.status_code != 200:
+                        raise HttpError(response.status_code)
+                    media_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    encoding = response.headers.get("content-encoding", "identity").lower()
+                    if media_type != "application/json" or encoding != "identity":
+                        raise ProtocolError("The gateway returned an unexpected content type or encoding.")
+                    content = bytearray()
+                    async for chunk in response.aiter_raw(chunk_size=8192):
+                        if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
+                            raise ProtocolError("The gateway response exceeded the size limit.")
+                        content.extend(chunk)
+                    return validate_status_response(decode_gateway_json(content), identifier)
+    except (httpx2.RequestError, OSError, ProtocolError):
+        raise GatewayUnavailable() from None
+
+
 @dataclass
 class RemoteMcpSettings:
     host: str
@@ -574,9 +608,14 @@ def create_remote_mcp_app(
         workflows[principal.principal_id] = Workflow(_bound_call, limits=limits, seconds=settings.http_timeout)
         if status_timeout is not None:
             status_config = replace(bound_config, http_timeout=status_timeout)
-            status_workflows[principal.principal_id] = Workflow(
-                partial(_bound_call, cfg=status_config), limits=limits, seconds=status_timeout,
-            )
+
+            async def _bound_status(operation: str, argument: str, deadline: float, *, cfg: Config = status_config) -> Any:
+                if operation != "status":
+                    raise GatewayUnavailable()
+                with global_limits.admit():
+                    return await _read_live_status(argument, deadline, config=cfg)
+
+            status_workflows[principal.principal_id] = Workflow(_bound_status, limits=limits, seconds=status_timeout)
 
     identifier_schema = {
         "minLength": 36,
